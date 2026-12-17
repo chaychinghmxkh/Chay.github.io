@@ -1,0 +1,2420 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>หารค่าข้าว (SplitBill) - ออนไลน์เรียลไทม์ แชร์บิล สแกนใบเสร็จ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Tesseract.js for Receipt OCR -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        mint: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            300: '#5eead4',
+                            400: '#2dd4bf',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f3f7f6;
+            -webkit-tap-highlight-color: transparent;
+        }
+        details > summary { list-style: none; }
+        details > summary::-webkit-details-marker { display: none; }
+        .step-scroll { scroll-margin-top: 132px; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header & Step Bar -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button onclick="openBillsDrawer()" class="p-2 rounded-2xl bg-slate-100 hover:bg-mint-50 hover:text-mint-700 text-slate-600 transition shrink-0" title="สลับบิล / ประวัติมื้ออาหาร">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+                <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-mint-400 to-mint-600 flex items-center justify-center text-white shadow-md shadow-mint-500/20 shrink-0">
+                    <i data-lucide="utensils-crossed" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h1 id="currentBillTitle" class="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate cursor-pointer hover:text-mint-700" onclick="openRenameBillModal()" title="คลิกเพื่อเปลี่ยนชื่อบิล">หารค่าข้าว SplitBill</h1>
+                        <span id="syncBadge" class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium shrink-0">
+                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                            กำลังเชื่อมต่อ
+                        </span>
+                    </div>
+                    <p id="currentBillDate" class="text-[11px] text-slate-500 truncate">คำนวณไว แชร์เรียลไทม์ แนบสลิปได้</p>
+                </div>
+                <div id="billPhotoActions" class="hidden items-center gap-1 shrink-0 ml-1">
+                    <button onclick="openBillPhotoModal()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium transition active:scale-95" title="ดูรูปบิลต้นฉบับ">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">ดูรูปบิล</span>
+                    </button>
+                    <button onclick="clearBillPhoto()" class="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-medium transition active:scale-95" title="ล้างรูปบิลที่ไม่ใช้แล้ว">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">ล้างรูปบิล</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="shareBillLink()" class="flex items-center gap-1 px-3 py-2 text-xs font-semibold text-white bg-mint-600 hover:bg-mint-700 rounded-xl shadow-sm transition active:scale-95">
+                    <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">แชร์ลิงก์บิล</span>
+                    <span class="sm:hidden">แชร์</span>
+                </button>
+                <button onclick="openBillsDrawer()" class="hidden md:flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition active:scale-95">
+                    <i data-lucide="history" class="w-3.5 h-3.5"></i>
+                    <span>ประวัติบิล</span>
+                </button>
+                <button onclick="openPaymentSettingsModal()" class="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition active:scale-95" title="ตั้งค่าช่องทางการจ่ายเงิน">
+                    <i data-lucide="wallet" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Step Bar -->
+        <div class="border-t border-slate-100 bg-slate-50/80">
+            <div class="max-w-6xl mx-auto px-4 py-2 flex items-center justify-between gap-2 overflow-x-auto text-xs font-medium">
+                <div class="flex items-center gap-2 shrink-0">
+                    <a href="#step1" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-mint-400 hover:text-mint-700 transition whitespace-nowrap shadow-xs">
+                        <span class="w-5 h-5 rounded-full bg-mint-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
+                        <span>เพิ่มคน & แพ้อาหาร</span>
+                    </a>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300 shrink-0"></i>
+                    <a href="#step2" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-mint-400 hover:text-mint-700 transition whitespace-nowrap shadow-xs">
+                        <span class="w-5 h-5 rounded-full bg-mint-600 text-white text-[11px] font-bold flex items-center justify-center">2</span>
+                        <span>เพิ่มเมนู & เลือกคนกิน</span>
+                    </a>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300 shrink-0"></i>
+                    <a href="#step3" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-mint-400 hover:text-mint-700 transition whitespace-nowrap shadow-xs">
+                        <span class="w-5 h-5 rounded-full bg-mint-600 text-white text-[11px] font-bold flex items-center justify-center">3</span>
+                        <span>สรุปยอด & แนบสลิป</span>
+                    </a>
+                </div>
+                <button onclick="openNewBillModal()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-mint-50 text-mint-700 border border-mint-200 hover:bg-mint-100 whitespace-nowrap shrink-0 transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>เพิ่มบิลใหม่</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-6xl mx-auto w-full px-4 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        <!-- Left Column: Step 1 & Step 2 -->
+        <div class="lg:col-span-7 space-y-5">
+            
+            <!-- STEP 1: Members & Dietary/Allergy Tags -->
+            <section id="step1" class="step-scroll bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                <div class="flex items-center justify-between mb-3.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-xl bg-mint-600 text-white text-sm font-bold flex items-center justify-center shadow-xs">1</span>
+                        <div>
+                            <h2 class="font-semibold text-slate-800 text-base leading-tight">สมาชิก & ข้อจำกัดการกิน (<span id="memberCount" class="text-mint-600">0</span> คน)</h2>
+                            <p class="text-[11px] text-slate-400">กดปุ่มรูปจาน/เตือนข้างชื่อเพื่อนเพื่อระบุสิ่งที่แพ้หรือไม่กิน</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Add Member Input -->
+                <div class="flex gap-2 mb-4">
+                    <input type="text" id="newMemberInput" placeholder="พิมพ์ชื่อเพื่อน เช่น นนท์, มายด์, บีม..." 
+                        class="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400 focus:bg-white transition"
+                        onkeypress="if(event.key === 'Enter') addMember()">
+                    <button onclick="addMember()" class="px-5 py-3 bg-mint-600 hover:bg-mint-700 text-white text-sm font-medium rounded-2xl flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>เพิ่ม</span>
+                    </button>
+                </div>
+
+                <!-- Member Cards with Allergy Tags -->
+                <div id="membersList" class="flex flex-wrap gap-2 mb-4">
+                    <!-- Rendered by JS -->
+                </div>
+
+                <!-- Payer Selection -->
+                <div class="p-3.5 rounded-2xl bg-mint-50/70 border border-mint-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label for="payerSelect" class="text-xs font-medium text-mint-800 flex items-center gap-1.5">
+                        <i data-lucide="crown" class="w-4 h-4 text-amber-500"></i>
+                        <span>ใครเป็นคนจ่ายก่อน (เจ้ามือ)?</span>
+                    </label>
+                    <select id="payerSelect" onchange="updateSettings()"
+                        class="w-full sm:w-52 px-3 py-2 bg-white border border-mint-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-mint-400">
+                        <option value="">-- ยังไม่ได้เลือก --</option>
+                    </select>
+                </div>
+            </section>
+
+            <!-- STEP 2: Add Menu, OCR & Select Sharers -->
+            <section id="step2" class="step-scroll bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-xl bg-mint-600 text-white text-sm font-bold flex items-center justify-center shadow-xs">2</span>
+                        <h2 id="itemFormTitle" class="font-semibold text-slate-800 text-base">เพิ่มเมนูอาหาร & เลือกคนกิน</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="openOcrModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition active:scale-95">
+                            <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                            <span>สแกนใบเสร็จ (OCR)</span>
+                        </button>
+                        <button id="cancelEditBtn" onclick="cancelEdit()" class="hidden text-xs font-medium text-slate-600 hover:text-slate-800 px-3 py-1.5 rounded-xl bg-slate-100 transition">
+                            ยกเลิก
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-3">
+                    <!-- Food Image Preview + Name -->
+                    <div class="sm:col-span-6 flex items-end gap-2.5">
+                        <div class="relative shrink-0 group">
+                            <label class="cursor-pointer block" title="คลิกเพื่ออัปโหลดรูปอาหารเอง">
+                                <div id="formFoodImagePreview" class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-mint-50 flex items-center justify-center shadow-sm transition group-hover:ring-2 group-hover:ring-mint-400 text-2xl select-none">
+                                    🍽️
+                                </div>
+                                <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-slate-200 shadow-xs flex items-center justify-center text-slate-500 group-hover:text-mint-600">
+                                    <i data-lucide="camera" class="w-3 h-3"></i>
+                                </span>
+                                <input type="file" id="itemCustomImageInput" accept="image/*" class="hidden" onchange="handleItemImageUpload(this)">
+                            </label>
+                            <button type="button" id="removeItemImageBtn" onclick="clearCustomItemImage()" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-sm transition" title="กลับไปใช้รูปอัตโนมัติ">
+                                <i data-lucide="x" class="w-3 h-3"></i>
+                            </button>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <label for="itemNameInput" class="block text-xs text-slate-500 mb-1 ml-1">ชื่ออาหาร (จับคู่รูป & ตรวจสารแพ้อัตโนมัติ)</label>
+                            <input type="text" id="itemNameInput" placeholder="เช่น ต้มยำกุ้ง, หมูกระทะ, ชานม..." 
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400 focus:bg-white transition"
+                                oninput="onItemNameInput()">
+                        </div>
+                    </div>
+
+                    <!-- Price -->
+                    <div class="sm:col-span-4">
+                        <label for="itemPriceInput" class="block text-xs text-slate-500 mb-1 ml-1">ราคาต่อหน่วย (บาท)</label>
+                        <input type="number" id="itemPriceInput" placeholder="0" min="0" step="0.01" inputmode="decimal"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400 focus:bg-white transition"
+                            oninput="updateFormSplitPreview()">
+                    </div>
+
+                    <!-- Quantity -->
+                    <div class="sm:col-span-2">
+                        <label for="itemQtyInput" class="block text-xs text-slate-500 mb-1 ml-1">จำนวน</label>
+                        <input type="number" id="itemQtyInput" value="1" min="1" step="1" inputmode="numeric"
+                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-center focus:outline-none focus:ring-2 focus:ring-mint-400 focus:bg-white transition"
+                            oninput="updateFormSplitPreview()">
+                    </div>
+                </div>
+
+                <!-- Detected Allergen Warning Banner -->
+                <div id="allergenWarningBanner" class="hidden mb-3 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-500 shrink-0 mt-0.5"></i>
+                    <div id="allergenWarningText" class="flex-1"></div>
+                </div>
+
+                <!-- Sharers Selector -->
+                <div class="mb-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <label class="text-xs font-medium text-slate-600 ml-1">ใครกินเมนูนี้บ้าง? (<span id="formSelectedCount" class="text-mint-600 font-bold">0</span> คน)</label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="selectOnlySafeMembers()" class="text-xs font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition">
+                                🛡️ เลือกเฉพาะคนที่กินได้
+                            </button>
+                            <button type="button" onclick="selectAllFormMembers()" class="text-xs font-medium text-mint-700 hover:text-mint-800 bg-mint-50 hover:bg-mint-100 px-2.5 py-1 rounded-lg transition">เลือกทุกคน</button>
+                            <button type="button" onclick="clearAllFormMembers()" class="text-xs font-medium text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg transition">ล้าง</button>
+                        </div>
+                    </div>
+                    <div id="formMembersSelector" class="flex flex-wrap gap-2">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <!-- Live Preview & Add Button -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3.5 border-t border-slate-100">
+                    <div id="formSplitPreview" class="text-xs sm:text-sm text-slate-600 flex items-center gap-1.5">
+                        <i data-lucide="calculator" class="w-4 h-4 text-mint-500"></i>
+                        <span>กรอกราคาและเลือกคนกินเพื่อคำนวณ</span>
+                    </div>
+                    <button id="saveItemBtn" onclick="saveItem()" class="w-full sm:w-auto px-6 py-3 bg-mint-600 hover:bg-mint-700 text-white text-sm font-medium rounded-2xl flex items-center justify-center gap-2 shadow-sm transition active:scale-95">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span id="saveItemBtnText">เพิ่มเมนู</span>
+                    </button>
+                </div>
+
+                <!-- Divider -->
+                <div class="my-5 border-t border-slate-100"></div>
+
+                <!-- Menu List -->
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="receipt" class="w-4 h-4 text-mint-600"></i>
+                        <h3 class="font-semibold text-slate-800 text-sm">รายการที่เพิ่มแล้ว (<span id="itemCount">0</span> รายการ)</h3>
+                    </div>
+                    <span class="text-xs font-medium text-slate-500">
+                        รวมอาหาร: <strong id="listSubtotalDisplay" class="text-slate-800">0.00</strong> ฿
+                    </span>
+                </div>
+                <div id="itemsList" class="space-y-2.5">
+                    <!-- Rendered by JS -->
+                </div>
+            </section>
+
+            <!-- Collapsible Extra Charges -->
+            <details class="group bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
+                <summary class="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50/70 transition select-none">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-slate-800 text-sm">ตัวเลือกเพิ่มเติม (VAT / Service Charge / ส่วนลด)</div>
+                            <div id="extrasSummaryHint" class="text-xs text-slate-500">แตะเพื่อเปิด/ปิดค่าบริการและส่วนลด</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform group-open:rotate-180"></i>
+                </summary>
+                <div class="px-4 sm:px-5 pb-5 pt-2 border-t border-slate-100 space-y-3">
+                    <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition">
+                        <div class="flex items-center gap-3">
+                            <input type="checkbox" id="toggleSC" class="w-5 h-5 rounded accent-mint-600 cursor-pointer" onchange="updateSettings()">
+                            <div>
+                                <div class="text-sm font-medium text-slate-800">Service Charge 10%</div>
+                                <div class="text-xs text-slate-500">คิดจากยอดอาหารหลังหักส่วนลด</div>
+                            </div>
+                        </div>
+                        <span id="scAmountDisplay" class="text-sm font-semibold text-slate-700">+0.00 ฿</span>
+                    </label>
+
+                    <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition">
+                        <div class="flex items-center gap-3">
+                            <input type="checkbox" id="toggleVAT" class="w-5 h-5 rounded accent-mint-600 cursor-pointer" onchange="updateSettings()">
+                            <div>
+                                <div class="text-sm font-medium text-slate-800">VAT 7%</div>
+                                <div class="text-xs text-slate-500">คิดแบบร้านอาหารจริง (รวม SC ถ้าเปิด)</div>
+                            </div>
+                        </div>
+                        <span id="vatAmountDisplay" class="text-sm font-semibold text-slate-700">+0.00 ฿</span>
+                    </label>
+
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-slate-800">ส่วนลด</span>
+                            <span id="discountAmountDisplay" class="text-sm font-semibold text-rose-500">-0.00 ฿</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="number" id="discountValue" placeholder="0" min="0" step="0.01" inputmode="decimal"
+                                class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400"
+                                oninput="updateSettings()">
+                            <select id="discountType" onchange="updateSettings()"
+                                class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-mint-400">
+                                <option value="baht">บาท (฿)</option>
+                                <option value="percent">เปอร์เซ็นต์ (%)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </details>
+        </div>
+
+        <!-- Right Column: STEP 3 Summary, Payment, Slips & LINE -->
+        <div class="lg:col-span-5 space-y-5">
+            <section id="step3" class="step-scroll bg-white rounded-3xl p-5 shadow-sm border border-slate-100 lg:sticky lg:top-32">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-xl bg-mint-600 text-white text-sm font-bold flex items-center justify-center shadow-xs">3</span>
+                        <h2 class="font-semibold text-slate-800 text-base">สรุปยอด & แนบสลิป</h2>
+                    </div>
+                    <button onclick="openPaymentSettingsModal()" class="text-xs font-medium text-mint-700 hover:text-mint-800 bg-mint-50 hover:bg-mint-100 px-3 py-1.5 rounded-xl transition flex items-center gap-1">
+                        <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+                        <span>ช่องทางรับเงิน</span>
+                    </button>
+                </div>
+
+                <!-- Overview Card -->
+                <div class="bg-gradient-to-br from-mint-600 to-teal-700 rounded-2xl p-4 text-white mb-4 shadow-md shadow-mint-600/15">
+                    <div class="flex justify-between items-start gap-2 mb-3">
+                        <div>
+                            <div class="text-xs text-mint-100">ยอดรวมสุทธิทั้งหมด</div>
+                            <div id="summaryGrandTotal" class="text-3xl font-bold tracking-tight leading-tight">0.00 ฿</div>
+                        </div>
+                        <div class="text-right text-xs text-mint-100">
+                            <div>ค่าอาหาร: <span id="summarySubtotal">0.00</span> ฿</div>
+                            <div id="summaryPerPersonAvg" class="mt-0.5">เฉลี่ย 0.00 ฿/คน</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white/20 rounded-full h-2.5 overflow-hidden mb-2">
+                        <div id="collectionProgressBar" class="bg-white h-full rounded-full transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] text-mint-100">
+                        <span>เก็บแล้ว <strong id="collectionPercent">0%</strong></span>
+                        <span id="collectionPeopleHint">0/0 คน</span>
+                    </div>
+                </div>
+
+                <!-- Collected vs Outstanding -->
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-emerald-50 border border-emerald-100 rounded-2xl p-3">
+                        <div class="flex items-center gap-1 text-[11px] font-medium text-emerald-700 mb-0.5">
+                            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                            <span>เก็บได้แล้ว (<span id="paidCountDisplay">0</span>)</span>
+                        </div>
+                        <div id="collectedAmountDisplay" class="text-base font-bold text-emerald-800">0.00 ฿</div>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-100 rounded-2xl p-3">
+                        <div class="flex items-center gap-1 text-[11px] font-medium text-amber-700 mb-0.5">
+                            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                            <span>ยังค้างจ่าย (<span id="unpaidCountDisplay">0</span>)</span>
+                        </div>
+                        <div id="outstandingAmountDisplay" class="text-base font-bold text-amber-800">0.00 ฿</div>
+                    </div>
+                </div>
+
+                <!-- Per Person Breakdown Cards -->
+                <div id="summaryList" class="space-y-3 mb-5">
+                    <!-- Rendered by JS -->
+                </div>
+
+                <!-- Copy to LINE Button -->
+                <button onclick="copySummaryToLine()" class="w-full py-3.5 bg-[#06C755] hover:bg-[#05b34c] text-white text-sm font-semibold rounded-2xl flex items-center justify-center gap-2 shadow-md shadow-[#06C755]/20 transition active:scale-95">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    <span>คัดลอกสรุปยอดส่ง LINE</span>
+                </button>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="text-center py-6 text-xs text-slate-400">
+        SplitBill หารค่าข้าว • ซิงก์ข้อมูลเรียลไทม์ แชร์ลิงก์ให้เพื่อนได้เลย
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 bg-slate-900 text-white text-sm font-medium rounded-2xl shadow-xl flex items-center gap-2 transition-all duration-300 opacity-0 pointer-events-none translate-y-4">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-mint-400 shrink-0"></i>
+        <span id="toastMessage">สำเร็จ!</span>
+    </div>
+
+    <!-- Bills / History Drawer -->
+    <div id="billsDrawer" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden" onclick="if(event.target === this) closeBillsDrawer()">
+        <div class="absolute inset-y-0 left-0 w-full max-w-sm bg-white shadow-2xl flex flex-col">
+            <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="history" class="w-5 h-5 text-mint-600"></i>
+                    <h3 class="font-bold text-slate-800">ประวัติบิล / มื้ออาหาร</h3>
+                </div>
+                <button onclick="closeBillsDrawer()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-4 border-b border-slate-100">
+                <button onclick="openNewBillModal()" class="w-full py-3 bg-mint-600 hover:bg-mint-700 text-white text-sm font-semibold rounded-2xl flex items-center justify-center gap-2 shadow-sm transition active:scale-95">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>เพิ่มบิลใหม่</span>
+                </button>
+            </div>
+            <div id="billsHistoryList" class="flex-1 overflow-y-auto p-4 space-y-2.5">
+                <!-- Rendered by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- New / Rename Bill Modal -->
+    <div id="billNameModal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeBillNameModal()">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 id="billNameModalTitle" class="text-lg font-bold text-slate-800 mb-1">สร้างบิลใหม่</h3>
+            <p class="text-xs text-slate-500 mb-4">ตั้งชื่อมื้ออาหารเพื่อให้กลับมาดูย้อนหลังได้ง่าย</p>
+            <input type="text" id="billNameInput" placeholder="เช่น ชาบูเย็น, ข้าวเที่ยงออฟฟิศ..." 
+                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400 mb-4"
+                onkeypress="if(event.key === 'Enter') submitBillNameModal()">
+            <div class="flex gap-2">
+                <button onclick="closeBillNameModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-2xl transition">ยกเลิก</button>
+                <button onclick="submitBillNameModal()" class="flex-1 py-2.5 bg-mint-600 hover:bg-mint-700 text-white text-sm font-semibold rounded-2xl transition">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Member Allergy / Dietary Modal -->
+    <div id="allergyModal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeAllergyModal()">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-2">
+                <h3 id="allergyModalTitle" class="text-lg font-bold text-slate-800">สิ่งที่แพ้ / ไม่กิน</h3>
+                <button onclick="closeAllergyModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">แตะเลือกข้อจำกัดการกิน ระบบจะแจ้งเตือนอัตโนมัติเมื่อมีการสั่งเมนูที่มีส่วนผสมนี้</p>
+            <div id="allergyOptionsGrid" class="grid grid-cols-2 gap-2 mb-5">
+                <!-- Rendered by JS -->
+            </div>
+            <button onclick="closeAllergyModal()" class="w-full py-2.5 bg-mint-600 hover:bg-mint-700 text-white text-sm font-semibold rounded-2xl transition">เสร็จสิ้น</button>
+        </div>
+    </div>
+
+    <!-- Payment Settings Modal -->
+    <div id="paymentSettingsModal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closePaymentSettingsModal()">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="wallet" class="w-5 h-5 text-mint-600"></i>
+                    <h3 class="text-lg font-bold text-slate-800">ตั้งค่าช่องทางการจ่ายเงิน</h3>
+                </div>
+                <button onclick="closePaymentSettingsModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- PromptPay -->
+                <div class="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100">
+                    <label class="block text-xs font-semibold text-blue-800 mb-1.5">1. PromptPay (สร้าง QR ล็อกยอดเงินอัตโนมัติ)</label>
+                    <input type="text" id="settingPromptPay" placeholder="เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก" inputmode="numeric"
+                        class="w-full px-3.5 py-2.5 bg-white border border-blue-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </div>
+
+                <!-- Bank Account -->
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div class="text-xs font-semibold text-slate-800">2. บัญชีธนาคาร</div>
+                    <select id="settingBankName" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400">
+                        <option value="">-- เลือกธนาคาร --</option>
+                        <option value="กสิกรไทย (KBank)">กสิกรไทย (KBank)</option>
+                        <option value="ไทยพาณิชย์ (SCB)">ไทยพาณิชย์ (SCB)</option>
+                        <option value="กรุงเทพ (BBL)">กรุงเทพ (BBL)</option>
+                        <option value="กรุงไทย (KTB)">กรุงไทย (KTB)</option>
+                        <option value="กรุงศรีอยุธยา (BAY)">กรุงศรีอยุธยา (BAY)</option>
+                        <option value="ทหารไทยธนชาต (ttb)">ทหารไทยธนชาต (ttb)</option>
+                        <option value="ออมสิน (GSB)">ออมสิน (GSB)</option>
+                        <option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                    <input type="text" id="settingBankAccount" placeholder="เลขที่บัญชี" inputmode="numeric"
+                        class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400">
+                    <input type="text" id="settingBankAccountName" placeholder="ชื่อบัญชี"
+                        class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-mint-400">
+                </div>
+
+                <!-- TrueMoney Wallet -->
+                <div class="p-3.5 rounded-2xl bg-orange-50/60 border border-orange-100">
+                    <label class="block text-xs font-semibold text-orange-800 mb-1.5">3. TrueMoney Wallet</label>
+                    <input type="text" id="settingTrueMoney" placeholder="เบอร์โทรศัพท์ TrueMoney Wallet" inputmode="numeric"
+                        class="w-full px-3.5 py-2.5 bg-white border border-orange-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-400">
+                </div>
+            </div>
+
+            <div class="flex gap-2 mt-5">
+                <button onclick="closePaymentSettingsModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-2xl transition">ยกเลิก</button>
+                <button onclick="savePaymentSettings()" class="flex-1 py-2.5 bg-mint-600 hover:bg-mint-700 text-white text-sm font-semibold rounded-2xl transition">บันทึกช่องทาง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Details & QR Modal -->
+    <div id="qrModal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeQrModal()">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-5 text-center shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-mint-50 text-mint-700">ช่องทางโอนเงิน</span>
+                <button onclick="closeQrModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <h3 id="qrModalTitle" class="text-lg font-bold text-slate-800">สแกนเพื่อจ่ายเงิน</h3>
+            <p id="qrModalSubtitle" class="text-xs text-slate-500 mb-3">โอนให้ ...</p>
+
+            <div class="bg-mint-50 rounded-2xl p-2.5 mb-3">
+                <div class="text-[11px] text-mint-700">ยอดที่ต้องโอน</div>
+                <div id="qrModalAmount" class="text-2xl font-bold text-mint-700">0.00 ฿</div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl mb-3 text-xs font-medium">
+                <button id="payTabPromptpay" onclick="switchPaymentTab('promptpay')" class="py-2 rounded-xl bg-white text-slate-800 shadow-xs transition">PromptPay</button>
+                <button id="payTabBank" onclick="switchPaymentTab('bank')" class="py-2 rounded-xl text-slate-500 hover:text-slate-800 transition">บัญชีธนาคาร</button>
+                <button id="payTabTruemoney" onclick="switchPaymentTab('truemoney')" class="py-2 rounded-xl text-slate-500 hover:text-slate-800 transition">TrueMoney</button>
+            </div>
+
+            <!-- Tab 1: PromptPay -->
+            <div id="payPanelPromptpay">
+                <div class="bg-white border-2 border-slate-100 rounded-2xl p-4 inline-flex items-center justify-center mb-3 shadow-inner min-w-[200px] min-h-[200px]">
+                    <div id="qrcodeContainer"></div>
+                </div>
+                <p id="qrPromptpayHint" class="text-[11px] text-slate-400">เปิดแอปธนาคารใดก็ได้แล้วสแกน QR นี้ได้เลย</p>
+            </div>
+
+            <!-- Tab 2: Bank -->
+            <div id="payPanelBank" class="hidden text-left bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                <div id="bankDetailContent"></div>
+            </div>
+
+            <!-- Tab 3: TrueMoney -->
+            <div id="payPanelTruemoney" class="hidden text-left bg-orange-50/70 border border-orange-100 rounded-2xl p-4 space-y-2">
+                <div id="truemoneyDetailContent"></div>
+            </div>
+
+            <button onclick="closeQrModal(); openPaymentSettingsModal();" class="mt-4 text-xs text-mint-700 hover:underline font-medium">
+                แก้ไขเบอร์พร้อมเพย์ / บัญชีธนาคาร
+            </button>
+        </div>
+    </div>
+
+    <!-- Receipt Scanner / OCR Modal -->
+    <div id="ocrModal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeOcrModal()">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="scan-line" class="w-5 h-5 text-indigo-600"></i>
+                    <h3 class="text-lg font-bold text-slate-800">สแกนใบเสร็จ (OCR)</h3>
+                </div>
+                <button onclick="closeOcrModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">อัปโหลดรูปใบเสร็จหรือถ่ายภาพ ระบบจะอ่านชื่ออาหารและราคาให้ตรวจสอบก่อนเพิ่มเข้าบิล (ทุกคนในบิลจะถูกเลือกเป็นค่าเริ่มต้น)</p>
+
+            <label class="flex flex-col items-center justify-center gap-2 p-6 border-2 border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 rounded-2xl cursor-pointer transition mb-4">
+                <i data-lucide="camera" class="w-8 h-8 text-indigo-500"></i>
+                <span class="text-sm font-medium text-indigo-700">คลิกเพื่อเลือกรูปใบเสร็จ / ถ่ายรูป</span>
+                <span class="text-[11px] text-slate-400">รองรับไฟล์ JPG, PNG</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleReceiptOcr(this)">
+            </label>
+
+            <!-- OCR Progress -->
+            <div id="ocrProgressBox" class="hidden mb-4 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                <div class="flex justify-between text-xs font-medium text-slate-700 mb-1.5">
+                    <span id="ocrStatusText">กำลังอ่านข้อความจากใบเสร็จ...</span>
+                    <span id="ocrProgressPct">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="ocrProgressBar" class="h-full bg-indigo-500 rounded-full transition-all" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Extracted Items -->
+            <div id="ocrResultsSection" class="hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <h4 class="text-xs font-semibold text-slate-700">รายการที่สแกนได้ & เลือกคนกินในใบเสร็จ (แก้ไขหรือลบได้)</h4>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="selectAllOcrItemsMembers()" class="text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded-lg transition">เลือกทุกคนทุกรายการ</button>
+                        <button type="button" onclick="addEmptyOcrRow()" class="text-xs text-indigo-600 hover:underline font-medium">+ เพิ่มแถว</button>
+                    </div>
+                </div>
+
+                <!-- Quick Add Member Directly Inside Receipt Modal -->
+                <div class="mb-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-4 h-4 text-mint-600 shrink-0"></i>
+                    <input type="text" id="ocrQuickMemberInput" placeholder="พิมพ์ชื่อคนใหม่เพื่อเพิ่มเข้าบิลทันที..."
+                        class="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-mint-400"
+                        onkeypress="if(event.key === 'Enter') { event.preventDefault(); addMemberFromOcrModal(); }">
+                    <button type="button" onclick="addMemberFromOcrModal()" class="px-3 py-1.5 bg-mint-600 hover:bg-mint-700 text-white text-xs font-medium rounded-xl transition shrink-0">
+                        + เพิ่มคน
+                    </button>
+                </div>
+
+                <div id="ocrItemsList" class="space-y-2.5 mb-4 max-h-72 overflow-y-auto pr-1">
+                    <!-- Rendered by JS -->
+                </div>
+
+                <!-- Live Per-Person Receipt Summary Preview -->
+                <div class="mb-4 p-3.5 rounded-2xl bg-mint-50/80 border border-mint-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-mint-900 flex items-center gap-1.5">
+                            <i data-lucide="users" class="w-3.5 h-3.5 text-mint-700"></i>
+                            <span>สรุปยอดรายคนจากใบเสร็จ (ก่อนนำเข้าบิล)</span>
+                        </span>
+                        <span id="ocrReceiptSubtotal" class="text-xs font-bold text-mint-800">รวม 0.00 ฿</span>
+                    </div>
+                    <div id="ocrPerPersonSummary" class="space-y-1.5 text-xs text-slate-700">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <button type="button" onclick="importOcrItemsToBill()" class="w-full py-3 bg-mint-600 hover:bg-mint-700 text-white text-sm font-semibold rounded-2xl shadow-sm transition active:scale-95">
+                    นำเข้าเมนูทั้งหมดลงบิล
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slip Lightbox Modal -->
+    <div id="slipModal" class="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeSlipModal()">
+        <div class="bg-white rounded-3xl max-w-md w-full p-4 shadow-2xl">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <div>
+                    <h3 id="slipModalTitle" class="text-sm font-bold text-slate-800">หลักฐานการโอนเงิน</h3>
+                    <p id="slipModalSubtitle" class="text-xs text-slate-500">...</p>
+                </div>
+                <button onclick="closeSlipModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="bg-slate-100 rounded-2xl overflow-hidden flex items-center justify-center max-h-[70vh]">
+                <img id="slipModalImage" src="" alt="สลิปโอนเงิน" class="max-h-[70vh] w-auto object-contain">
+            </div>
+        </div>
+    </div>
+
+    <!-- Bill Original Photo Modal -->
+    <div id="billPhotoModal" class="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target === this) closeBillPhotoModal()">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-4 shadow-2xl">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-800">รูปใบเสร็จ / รูปบิลต้นฉบับ</h3>
+                    <p id="billPhotoSubtitle" class="text-xs text-slate-500">เทียบยอดอาหารและยอดสุทธิกับใบเสร็จจริง</p>
+                </div>
+                <button onclick="closeBillPhotoModal()" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="bg-slate-100 rounded-2xl overflow-hidden flex items-center justify-center max-h-[65vh] mb-4">
+                <img id="billPhotoModalImage" src="" alt="รูปบิล" class="max-h-[65vh] w-auto object-contain">
+            </div>
+            <div class="flex gap-2">
+                <button onclick="clearBillPhoto(); closeBillPhotoModal();" class="flex-1 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-sm font-medium rounded-2xl flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>ล้างรูปบิลที่ไม่ใช้แล้ว</span>
+                </button>
+                <button onclick="closeBillPhotoModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-2xl transition">
+                    ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App + Firebase Firestore Module -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ===========================
+        // 1. Firebase Initialization
+        // ===========================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'splitbill-th-app';
+        const WEB_FIREBASE_CONFIG = null; // ใส่ object firebaseConfig ที่นี่หากนำไปโฮสต์แยกเอง หรือปล่อยไว้ให้ระบบแทรกอัตโนมัติ
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeBill = null;
+        let unsubscribeBillsList = null;
+
+        async function initFirebase() {
+            try {
+                const firebaseConfig = typeof __firebase_config !== 'undefined'
+                    ? JSON.parse(__firebase_config)
+                    : WEB_FIREBASE_CONFIG;
+                if (!firebaseConfig) {
+                    setSyncBadge(false, 'โหมดออฟไลน์');
+                    return false;
+                }
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                setSyncBadge(true, 'ซิงก์เรียลไทม์');
+                return true;
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                setSyncBadge(false, 'โหมดออฟไลน์');
+                return false;
+            }
+        }
+
+        function setSyncBadge(isOnline, label) {
+            const el = document.getElementById('syncBadge');
+            if (!el) return;
+            if (isOnline) {
+                el.className = 'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium shrink-0';
+                el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>${label}`;
+            } else {
+                el.className = 'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium shrink-0';
+                el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${label}`;
+            }
+        }
+
+        // ===========================
+        // 2. Constants & State
+        // ===========================
+        const ALLERGY_OPTIONS = [
+            { id: 'shrimp', label: 'แพ้กุ้ง/ทะเล', emoji: '🦐', keywords: ['กุ้ง', 'ปู', 'หมึก', 'หอย', 'ทะเล', 'ซีฟู้ด', 'น้ำปลา', 'กะปิ', 'shrimp', 'prawn', 'seafood', 'crab', 'squid'] },
+            { id: 'peanut', label: 'แพ้ถั่ว', emoji: '🥜', keywords: ['ถั่ว', 'peanut', 'nut', 'ส้มตำ', 'ผัดไทย'] },
+            { id: 'pork', label: 'ไม่กินหมู', emoji: '🐷', keywords: ['หมู', 'เบคอน', 'แฮม', 'ไส้กรอก', 'สามชั้น', 'pork', 'bacon', 'ham'] },
+            { id: 'beef', label: 'ไม่กินเนื้อ', emoji: '🐮', keywords: ['เนื้อ', 'วากิว', 'สเต็ก', 'beef', 'steak'] },
+            { id: 'dairy', label: 'แพ้นม', emoji: '🥛', keywords: ['นม', 'ชีส', 'เนย', 'ครีม', 'ไอติม', 'ลาเต้', 'milk', 'cheese', 'butter', 'latte', 'cream'] },
+            { id: 'egg', label: 'แพ้ไข่', emoji: '🥚', keywords: ['ไข่', 'egg', 'omelet', 'มายองเนส'] },
+            { id: 'spicy', label: 'ไม่กินเผ็ด', emoji: '🌶️', keywords: ['เผ็ด', 'พริก', 'ต้มยำ', 'ส้มตำ', 'ยำ', 'ลาบ', 'กะเพรา', 'แกง', 'หม่าล่า', 'spicy', 'mala'] },
+            { id: 'veg', label: 'มังสวิรัติ', emoji: '🥗', keywords: ['หมู', 'ไก่', 'เนื้อ', 'กุ้ง', 'ปลา', 'หมึก', 'ปู', 'ทะเล', 'เบคอน', 'ลูกชิ้น', 'pork', 'beef', 'chicken', 'shrimp', 'fish'] }
+        ];
+
+        const FOOD_IMAGE_RULES = [
+            { keywords: ['กะเพรา', 'กระเพรา', 'basil'], emoji: '🍳', bg: 'from-amber-100 to-orange-200', border: 'border-orange-200' },
+            { keywords: ['ข้าวผัด', 'fried rice'], emoji: '🍛', bg: 'from-yellow-100 to-amber-200', border: 'border-amber-200' },
+            { keywords: ['ข้าวเปล่า', 'ข้าวสวย', 'ข้าวเหนียว', 'rice'], emoji: '🍚', bg: 'from-slate-50 to-slate-200', border: 'border-slate-200' },
+            { keywords: ['ต้มยำ', 'แกง', 'ต้ม', 'ซุป', 'soup', 'tom yum', 'curry'], emoji: '🍲', bg: 'from-orange-100 to-rose-200', border: 'border-rose-200' },
+            { keywords: ['ส้มตำ', 'ตำ', 'ยำ', 'ลาบ', 'salad', 'somtum'], emoji: '🥗', bg: 'from-lime-100 to-emerald-200', border: 'border-emerald-200' },
+            { keywords: ['กุ้ง', 'ปู', 'หมึก', 'ทะเล', 'ซีฟู้ด', 'shrimp', 'seafood', 'crab'], emoji: '🦐', bg: 'from-orange-100 to-red-200', border: 'border-orange-200' },
+            { keywords: ['ไก่ทอด', 'ไก่', 'ปีกไก่', 'chicken', 'nugget'], emoji: '🍗', bg: 'from-amber-100 to-yellow-200', border: 'border-amber-200' },
+            { keywords: ['หมูกระทะ', 'ชาบู', 'สุกี้', 'ปิ้งย่าง', 'หมู', 'เนื้อ', 'shabu', 'bbq', 'hotpot', 'steak', 'สเต็ก'], emoji: '🥩', bg: 'from-rose-100 to-red-200', border: 'border-rose-200' },
+            { keywords: ['ก๋วยเตี๋ยว', 'บะหมี่', 'ราเมน', 'มาม่า', 'เส้น', 'noodle', 'ramen', 'pasta', 'สปาเก็ตตี้'], emoji: '🍜', bg: 'from-yellow-100 to-orange-200', border: 'border-orange-200' },
+            { keywords: ['พิซซ่า', 'pizza'], emoji: '🍕', bg: 'from-red-100 to-amber-200', border: 'border-amber-200' },
+            { keywords: ['เบอร์เกอร์', 'burger'], emoji: '🍔', bg: 'from-amber-100 to-orange-200', border: 'border-orange-200' },
+            { keywords: ['เฟรนช์ฟรายส์', 'ฟรายส์', 'fries'], emoji: '🍟', bg: 'from-yellow-100 to-amber-200', border: 'border-amber-200' },
+            { keywords: ['ซูชิ', 'แซลมอน', 'ซาชิมิ', 'sushi', 'salmon'], emoji: '🍣', bg: 'from-rose-100 to-orange-100', border: 'border-rose-200' },
+            { keywords: ['ชานม', 'ไข่มุก', 'boba', 'milk tea', 'ชาไทย', 'ชาเขียว', 'ชา', 'tea'], emoji: '🧋', bg: 'from-amber-100 to-stone-200', border: 'border-amber-200' },
+            { keywords: ['กาแฟ', 'ลาเต้', 'อเมริกาโน่', 'coffee', 'latte'], emoji: '☕', bg: 'from-stone-200 to-amber-200', border: 'border-stone-300' },
+            { keywords: ['โค้ก', 'เป๊ปซี่', 'น้ำอัดลม', 'โซดา', 'น้ำเปล่า', 'น้ำแข็ง', 'น้ำ', 'water', 'coke', 'soda'], emoji: '🥤', bg: 'from-sky-100 to-cyan-200', border: 'border-sky-200' },
+            { keywords: ['เบียร์', 'เหล้า', 'ไวน์', 'beer', 'wine'], emoji: '🍺', bg: 'from-yellow-100 to-amber-300', border: 'border-amber-300' },
+            { keywords: ['บิงซู', 'ไอติม', 'ไอศกรีม', 'ice cream'], emoji: '🍨', bg: 'from-pink-100 to-purple-200', border: 'border-pink-200' },
+            { keywords: ['เค้ก', 'ขนม', 'ของหวาน', 'cake', 'dessert'], emoji: '🍰', bg: 'from-pink-100 to-rose-200', border: 'border-pink-200' },
+            { keywords: ['ไข่', 'ไข่เจียว', 'ไข่ดาว', 'egg'], emoji: '🍳', bg: 'from-yellow-50 to-amber-200', border: 'border-amber-200' }
+        ];
+
+        function createDefaultBill(id, name = 'มื้ออร่อยกับแก๊ง') {
+            return {
+                id,
+                name,
+                billPhoto: '',
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                members: [
+                    { id: 'm1', name: 'นนท์', isPaid: true, slipImage: '', allergies: [] },
+                    { id: 'm2', name: 'มายด์', isPaid: false, slipImage: '', allergies: ['shrimp'] },
+                    { id: 'm3', name: 'บีม', isPaid: false, slipImage: '', allergies: ['spicy'] }
+                ],
+                items: [
+                    { id: 'i1', name: 'ต้มยำกุ้งน้ำข้น', price: 250, qty: 1, sharedBy: ['m1'], customImage: '' },
+                    { id: 'i2', name: 'ข้าวเปล่า', price: 20, qty: 3, sharedBy: ['m1', 'm2', 'm3'], customImage: '' },
+                    { id: 'i3', name: 'ชานมไข่มุก', price: 65, qty: 1, sharedBy: ['m2'], customImage: '' }
+                ],
+                settings: {
+                    serviceCharge: false,
+                    vat: false,
+                    discountValue: 0,
+                    discountType: 'baht',
+                    payerId: 'm1',
+                    promptpayId: '',
+                    bankName: '',
+                    bankAccount: '',
+                    bankAccountName: '',
+                    truemoneyId: ''
+                }
+            };
+        }
+
+        let currentBillId = null;
+        let state = createDefaultBill('bill_default');
+        let allBills = [];
+        let editingItemId = null;
+        let selectedFormMemberIds = [];
+        let currentCustomItemImage = '';
+        let activeAllergyMemberId = null;
+        let billNameModalMode = 'new';
+        let currentQrAmount = 0;
+        let ocrExtractedItems = [];
+
+        function generateId(prefix = 'id') {
+            return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        }
+
+        function formatMoney(num) {
+            return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        function formatThaiDate(ts) {
+            try {
+                return new Date(ts || Date.now()).toLocaleDateString('th-TH', {
+                    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                });
+            } catch {
+                return '';
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+            }, 2500);
+        }
+
+        function copyText(text, successMsg = 'คัดลอกแล้ว!') {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast(successMsg);
+        }
+
+        // ===========================
+        // 3. Firestore Sync & Bills Management
+        // ===========================
+        function billsCollectionRef() {
+            return collection(db, 'artifacts', appId, 'public', 'data', 'bills');
+        }
+
+        function billDocRef(billId) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'bills', billId);
+        }
+
+        async function saveState() {
+            state.updatedAt = Date.now();
+            if (db && currentUser && currentBillId) {
+                try {
+                    await setDoc(billDocRef(currentBillId), state);
+                } catch (err) {
+                    console.error('Firestore save error:', err);
+                    showToast('บันทึกขึ้นคลาวด์ไม่สำเร็จ (ตรวจสอบขนาดรูป)');
+                }
+            } else {
+                const idx = allBills.findIndex(b => b.id === state.id);
+                if (idx >= 0) allBills[idx] = JSON.parse(JSON.stringify(state));
+                else allBills.unshift(JSON.parse(JSON.stringify(state)));
+                renderBillsHistory();
+            }
+        }
+
+        function subscribeToBill(billId) {
+            currentBillId = billId;
+            const url = new URL(window.location.href);
+            url.searchParams.set('billId', billId);
+            window.history.replaceState({}, '', url.toString());
+
+            if (unsubscribeBill) unsubscribeBill();
+
+            if (!db || !currentUser) {
+                const found = allBills.find(b => b.id === billId);
+                if (found) state = JSON.parse(JSON.stringify(found));
+                selectedFormMemberIds = state.members.map(m => m.id);
+                renderAll();
+                return;
+            }
+
+            unsubscribeBill = onSnapshot(billDocRef(billId), async (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    state = {
+                        ...createDefaultBill(billId),
+                        ...data,
+                        settings: { ...createDefaultBill(billId).settings, ...(data.settings || {}) }
+                    };
+                    if (!editingItemId) {
+                        const validIds = new Set(state.members.map(m => m.id));
+                        selectedFormMemberIds = selectedFormMemberIds.filter(id => validIds.has(id));
+                        if (selectedFormMemberIds.length === 0 && state.members.length > 0) {
+                            selectedFormMemberIds = state.members.map(m => m.id);
+                        }
+                    }
+                    renderAll();
+                } else {
+                    const fresh = createDefaultBill(billId, 'มื้อใหม่');
+                    state = fresh;
+                    selectedFormMemberIds = state.members.map(m => m.id);
+                    await setDoc(billDocRef(billId), fresh);
+                    renderAll();
+                }
+            }, (err) => {
+                console.error('Bill snapshot error:', err);
+            });
+        }
+
+        function subscribeToAllBills() {
+            if (!db || !currentUser) {
+                if (allBills.length === 0) allBills = [JSON.parse(JSON.stringify(state))];
+                renderBillsHistory();
+                return;
+            }
+            if (unsubscribeBillsList) unsubscribeBillsList();
+            unsubscribeBillsList = onSnapshot(billsCollectionRef(), (snapshot) => {
+                const list = [];
+                snapshot.forEach(docSnap => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+                allBills = list;
+                renderBillsHistory();
+            }, (err) => {
+                console.error('Bills list snapshot error:', err);
+            });
+        }
+
+        function shareBillLink() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('billId', currentBillId);
+            copyText(url.toString(), 'คัดลอกลิงก์บิลแล้ว! ส่งให้เพื่อนเปิดได้เลย');
+        }
+
+        function openBillsDrawer() {
+            document.getElementById('billsDrawer').classList.remove('hidden');
+            renderBillsHistory();
+        }
+
+        function closeBillsDrawer() {
+            document.getElementById('billsDrawer').classList.add('hidden');
+        }
+
+        function openNewBillModal() {
+            billNameModalMode = 'new';
+            document.getElementById('billNameModalTitle').textContent = 'สร้างบิลใหม่';
+            document.getElementById('billNameInput').value = '';
+            const modal = document.getElementById('billNameModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('billNameInput').focus(), 100);
+        }
+
+        function openRenameBillModal() {
+            billNameModalMode = 'rename';
+            document.getElementById('billNameModalTitle').textContent = 'เปลี่ยนชื่อบิล';
+            document.getElementById('billNameInput').value = state.name || '';
+            const modal = document.getElementById('billNameModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('billNameInput').focus(), 100);
+        }
+
+        function closeBillNameModal() {
+            const modal = document.getElementById('billNameModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function submitBillNameModal() {
+            const name = document.getElementById('billNameInput').value.trim() || 'มื้อใหม่';
+            closeBillNameModal();
+            if (billNameModalMode === 'rename') {
+                state.name = name;
+                await saveState();
+                renderAll();
+                showToast('เปลี่ยนชื่อบิลแล้ว');
+                return;
+            }
+            // Create new bill
+            const newId = generateId('bill');
+            const newBill = {
+                id: newId,
+                name,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                members: [],
+                items: [],
+                settings: {
+                    ...state.settings,
+                    serviceCharge: false,
+                    vat: false,
+                    discountValue: 0,
+                    discountType: 'baht',
+                    payerId: ''
+                }
+            };
+            if (db && currentUser) {
+                await setDoc(billDocRef(newId), newBill);
+            } else {
+                allBills.unshift(newBill);
+            }
+            state = newBill;
+            selectedFormMemberIds = [];
+            resetItemForm();
+            closeBillsDrawer();
+            subscribeToBill(newId);
+            showToast(`สร้างบิล "${name}" แล้ว`);
+        }
+
+        async function deleteBillById(billId, event) {
+            event.stopPropagation();
+            if (db && currentUser) {
+                await deleteDoc(billDocRef(billId));
+            } else {
+                allBills = allBills.filter(b => b.id !== billId);
+            }
+            if (billId === currentBillId) {
+                const remaining = allBills.find(b => b.id !== billId);
+                if (remaining) subscribeToBill(remaining.id);
+                else {
+                    const newId = generateId('bill');
+                    const fresh = createDefaultBill(newId, 'มื้อใหม่');
+                    state = fresh;
+                    if (db && currentUser) await setDoc(billDocRef(newId), fresh);
+                    subscribeToBill(newId);
+                }
+            }
+            renderBillsHistory();
+            showToast('ลบบิลแล้ว');
+        }
+
+        function renderBillsHistory() {
+            const container = document.getElementById('billsHistoryList');
+            if (!container) return;
+            if (allBills.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-xs text-slate-400">ยังไม่มีประวัติบิล</div>`;
+                return;
+            }
+            container.innerHTML = allBills.map(b => {
+                const active = b.id === currentBillId;
+                const subtotal = (b.items || []).reduce((s, it) => s + (it.price * it.qty), 0);
+                const memberCount = (b.members || []).length;
+                const paidCount = (b.members || []).filter(m => m.isPaid || (b.settings && b.settings.payerId === m.id)).length;
+                return `
+                    <div onclick="switchToBill('${b.id}')" class="p-3.5 rounded-2xl border cursor-pointer transition flex items-center justify-between gap-2 ${active ? 'bg-mint-50 border-mint-300 shadow-xs' : 'bg-white border-slate-200 hover:border-mint-200'}">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(b.name || 'ไม่ระบุชื่อ')}</span>
+                                ${active ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-mint-600 text-white shrink-0">กำลังดู</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">${formatThaiDate(b.createdAt)}</div>
+                            <div class="text-xs font-medium text-mint-700 mt-1">
+                                ${formatMoney(subtotal)} ฿ • จ่ายแล้ว ${paidCount}/${memberCount} คน
+                            </div>
+                        </div>
+                        <button onclick="deleteBillById('${b.id}', event)" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="ลบบิล">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function switchToBill(billId) {
+            closeBillsDrawer();
+            subscribeToBill(billId);
+        }
+
+        // ===========================
+        // 4. Smart Food Image & Allergen Detection
+        // ===========================
+        function getFoodVisual(name = '') {
+            const lower = (name || '').toLowerCase().trim();
+            for (const rule of FOOD_IMAGE_RULES) {
+                if (rule.keywords.some(kw => lower.includes(kw))) return rule;
+            }
+            return { emoji: '🍽️', bg: 'from-mint-50 to-teal-100', border: 'border-mint-200' };
+        }
+
+        function detectAllergensInMenu(menuName = '') {
+            const lower = (menuName || '').toLowerCase().trim();
+            if (!lower) return [];
+            return ALLERGY_OPTIONS.filter(opt => opt.keywords.some(kw => lower.includes(kw)));
+        }
+
+        function getConflictingMembers(menuName = '', memberIds = []) {
+            const detected = detectAllergensInMenu(menuName);
+            if (detected.length === 0) return [];
+            const conflicts = [];
+            memberIds.forEach(mid => {
+                const member = state.members.find(m => m.id === mid);
+                if (!member || !Array.isArray(member.allergies)) return;
+                const matched = detected.filter(opt => member.allergies.includes(opt.id));
+                if (matched.length > 0) {
+                    conflicts.push({ member, matched });
+                }
+            });
+            return conflicts;
+        }
+
+        function renderFoodThumbnailHtml(name, customImage, sizeClass = 'w-12 h-12 text-2xl') {
+            if (customImage) {
+                return `<img src="${customImage}" alt="${escapeHtml(name || 'เมนู')}" class="${sizeClass} rounded-2xl object-cover border border-slate-200 shrink-0 shadow-sm">`;
+            }
+            const visual = getFoodVisual(name);
+            return `<div class="${sizeClass} rounded-2xl bg-gradient-to-br ${visual.bg} border ${visual.border} flex items-center justify-center shrink-0 select-none shadow-sm">${visual.emoji}</div>`;
+        }
+
+        function onItemNameInput() {
+            updateFormFoodPreview();
+            updateAllergenWarning();
+            renderFormMembersSelector();
+        }
+
+        function updateFormFoodPreview() {
+            const name = document.getElementById('itemNameInput')?.value || '';
+            const previewEl = document.getElementById('formFoodImagePreview');
+            const removeBtn = document.getElementById('removeItemImageBtn');
+            if (!previewEl) return;
+
+            if (currentCustomItemImage) {
+                previewEl.className = 'w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-white flex items-center justify-center shadow-sm transition group-hover:ring-2 group-hover:ring-mint-400';
+                previewEl.innerHTML = `<img src="${currentCustomItemImage}" alt="รูปเมนู" class="w-full h-full object-cover">`;
+                removeBtn?.classList.remove('hidden');
+            } else {
+                const visual = getFoodVisual(name);
+                previewEl.className = `w-12 h-12 rounded-2xl overflow-hidden border ${visual.border} bg-gradient-to-br ${visual.bg} flex items-center justify-center shadow-sm transition group-hover:ring-2 group-hover:ring-mint-400 text-2xl select-none`;
+                previewEl.textContent = visual.emoji;
+                removeBtn?.classList.add('hidden');
+            }
+        }
+
+        function updateAllergenWarning() {
+            const name = document.getElementById('itemNameInput')?.value || '';
+            const banner = document.getElementById('allergenWarningBanner');
+            const textEl = document.getElementById('allergenWarningText');
+            if (!banner || !textEl) return;
+
+            const conflicts = getConflictingMembers(name, selectedFormMemberIds);
+            if (conflicts.length > 0) {
+                const msg = conflicts.map(c =>
+                    `<strong>${escapeHtml(c.member.name)}</strong> (${c.matched.map(m => `${m.emoji} ${m.label}`).join(', ')})`
+                ).join(' • ');
+                textEl.innerHTML = `⚠️ ระวัง! มีคนที่แพ้/ไม่กินถูกเลือกอยู่: ${msg} — กดปุ่ม <strong>"เลือกเฉพาะคนที่กินได้"</strong> เพื่อเอาออกอัตโนมัติ`;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function compressImageFile(file, maxDim, quality, callback) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    callback(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleItemImageUpload(inputEl) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            compressImageFile(file, 260, 0.75, (b64) => {
+                currentCustomItemImage = b64;
+                updateFormFoodPreview();
+                showToast('อัปโหลดรูปเมนูแล้ว');
+            });
+            inputEl.value = '';
+        }
+
+        function clearCustomItemImage() {
+            currentCustomItemImage = '';
+            updateFormFoodPreview();
+        }
+
+        // ===========================
+        // 5. Members, Allergies & Slips
+        // ===========================
+        function addMember() {
+            const input = document.getElementById('newMemberInput');
+            const name = input.value.trim();
+            if (!name) { showToast('กรุณากรอกชื่อเพื่อน'); input.focus(); return; }
+            const newId = generateId('m');
+            state.members.push({ id: newId, name, isPaid: false, slipImage: '', allergies: [] });
+            selectedFormMemberIds.push(newId);
+            if (!state.settings.payerId) state.settings.payerId = newId;
+            input.value = '';
+            saveState();
+            renderAll();
+            showToast(`เพิ่ม ${name} แล้ว`);
+        }
+
+        function removeMember(id) {
+            state.members = state.members.filter(m => m.id !== id);
+            selectedFormMemberIds = selectedFormMemberIds.filter(mid => mid !== id);
+            state.items.forEach(item => { item.sharedBy = item.sharedBy.filter(mid => mid !== id); });
+            if (state.settings.payerId === id) state.settings.payerId = state.members[0]?.id || '';
+            saveState();
+            renderAll();
+        }
+
+        function openAllergyModal(memberId) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return;
+            activeAllergyMemberId = memberId;
+            document.getElementById('allergyModalTitle').textContent = `ข้อจำกัดการกินของ ${member.name}`;
+            renderAllergyModalGrid();
+            const modal = document.getElementById('allergyModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAllergyModal() {
+            const modal = document.getElementById('allergyModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            renderAll();
+        }
+
+        function toggleMemberAllergy(allergyId) {
+            const member = state.members.find(m => m.id === activeAllergyMemberId);
+            if (!member) return;
+            if (!Array.isArray(member.allergies)) member.allergies = [];
+            if (member.allergies.includes(allergyId)) {
+                member.allergies = member.allergies.filter(a => a !== allergyId);
+            } else {
+                member.allergies.push(allergyId);
+            }
+            saveState();
+            renderAllergyModalGrid();
+        }
+
+        function renderAllergyModalGrid() {
+            const member = state.members.find(m => m.id === activeAllergyMemberId);
+            const grid = document.getElementById('allergyOptionsGrid');
+            if (!member || !grid) return;
+            const current = member.allergies || [];
+            grid.innerHTML = ALLERGY_OPTIONS.map(opt => {
+                const active = current.includes(opt.id);
+                return `
+                    <button type="button" onclick="toggleMemberAllergy('${opt.id}')" 
+                        class="flex items-center gap-2 p-2.5 rounded-2xl border text-xs font-medium transition ${active ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'}">
+                        <span class="text-base">${opt.emoji}</span>
+                        <span>${opt.label}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function togglePaidStatus(memberId) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return;
+            member.isPaid = !member.isPaid;
+            saveState();
+            renderSummary();
+            showToast(`${member.name}: ${member.isPaid ? 'จ่ายแล้ว' : 'ยังไม่จ่าย'}`);
+        }
+
+        function handleSlipUpload(memberId, inputEl) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            compressImageFile(file, 560, 0.7, (b64) => {
+                const member = state.members.find(m => m.id === memberId);
+                if (member) {
+                    member.slipImage = b64;
+                    member.isPaid = true;
+                    saveState();
+                    renderSummary();
+                    showToast(`แนบสลิปของ ${member.name} แล้ว`);
+                }
+            });
+            inputEl.value = '';
+        }
+
+        function removeSlip(memberId) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return;
+            member.slipImage = '';
+            saveState();
+            renderSummary();
+            showToast('ลบรูปสลิปแล้ว');
+        }
+
+        function openSlipModal(memberId, amount) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member || !member.slipImage) return;
+            document.getElementById('slipModalTitle').textContent = `สลิปโอนเงินของ ${member.name}`;
+            document.getElementById('slipModalSubtitle').textContent = `ยอดที่ต้องชำระ: ${formatMoney(amount)} ฿`;
+            document.getElementById('slipModalImage').src = member.slipImage;
+            const modal = document.getElementById('slipModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSlipModal() {
+            const modal = document.getElementById('slipModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ===========================
+        // 6. Menu Items Logic
+        // ===========================
+        function toggleFormMember(memberId) {
+            if (selectedFormMemberIds.includes(memberId)) {
+                selectedFormMemberIds = selectedFormMemberIds.filter(id => id !== memberId);
+            } else {
+                selectedFormMemberIds.push(memberId);
+            }
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+        }
+
+        function selectOnlySafeMembers() {
+            const name = document.getElementById('itemNameInput').value;
+            const detected = detectAllergensInMenu(name);
+            selectedFormMemberIds = state.members
+                .filter(m => !Array.isArray(m.allergies) || !detected.some(d => m.allergies.includes(d.id)))
+                .map(m => m.id);
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+            showToast('เลือกเฉพาะคนที่กินเมนูนี้ได้แล้ว');
+        }
+
+        function selectAllFormMembers() {
+            selectedFormMemberIds = state.members.map(m => m.id);
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+        }
+
+        function clearAllFormMembers() {
+            selectedFormMemberIds = [];
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+        }
+
+        function updateFormSplitPreview() {
+            const price = parseFloat(document.getElementById('itemPriceInput').value) || 0;
+            const qty = parseInt(document.getElementById('itemQtyInput').value) || 1;
+            const total = price * qty;
+            const count = selectedFormMemberIds.length;
+            const countEl = document.getElementById('formSelectedCount');
+            if (countEl) countEl.textContent = count;
+
+            const preview = document.getElementById('formSplitPreview');
+            if (total > 0 && count > 0) {
+                const perPerson = total / count;
+                preview.innerHTML = `<i data-lucide="calculator" class="w-4 h-4 text-mint-600 shrink-0"></i>
+                    <span>รวม <strong class="text-slate-800">${formatMoney(total)} ฿</strong> • กิน <strong class="text-mint-600">${count} คน</strong> • หารคนละ <strong class="text-mint-600">${formatMoney(perPerson)} ฿</strong></span>`;
+            } else if (total > 0 && count === 0) {
+                preview.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 text-amber-500 shrink-0"></i>
+                    <span class="text-amber-600">กรุณาติ๊กเลือกคนกินอย่างน้อย 1 คน</span>`;
+            } else {
+                preview.innerHTML = `<i data-lucide="calculator" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                    <span>กรอกราคาและเลือกคนกินเพื่อคำนวณ</span>`;
+            }
+            lucide.createIcons();
+        }
+
+        function saveItem() {
+            const nameInput = document.getElementById('itemNameInput');
+            const priceInput = document.getElementById('itemPriceInput');
+            const qtyInput = document.getElementById('itemQtyInput');
+
+            const name = nameInput.value.trim();
+            const price = parseFloat(priceInput.value) || 0;
+            const qty = Math.max(1, parseInt(qtyInput.value) || 1);
+
+            if (!name) { showToast('กรุณากรอกชื่ออาหาร'); nameInput.focus(); return; }
+            if (price <= 0) { showToast('กรุณากรอกราคาที่มากกว่า 0'); priceInput.focus(); return; }
+            if (selectedFormMemberIds.length === 0) { showToast('กรุณาเลือกคนกินอย่างน้อย 1 คน'); return; }
+
+            if (editingItemId) {
+                const idx = state.items.findIndex(i => i.id === editingItemId);
+                if (idx !== -1) {
+                    state.items[idx] = { ...state.items[idx], name, price, qty, sharedBy: [...selectedFormMemberIds], customImage: currentCustomItemImage || '' };
+                }
+                showToast('อัปเดตเมนูเรียบร้อยแล้ว');
+            } else {
+                state.items.push({ id: generateId('i'), name, price, qty, sharedBy: [...selectedFormMemberIds], customImage: currentCustomItemImage || '' });
+                showToast(`เพิ่ม "${name}" แล้ว`);
+            }
+
+            resetItemForm();
+            saveState();
+            renderAll();
+        }
+
+        function editItem(id) {
+            const item = state.items.find(i => i.id === id);
+            if (!item) return;
+            editingItemId = id;
+            currentCustomItemImage = item.customImage || '';
+            document.getElementById('itemNameInput').value = item.name;
+            document.getElementById('itemPriceInput').value = item.price;
+            document.getElementById('itemQtyInput').value = item.qty;
+            selectedFormMemberIds = [...item.sharedBy];
+            document.getElementById('itemFormTitle').textContent = 'แก้ไขเมนูอาหาร';
+            document.getElementById('saveItemBtnText').textContent = 'บันทึกการแก้ไข';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            updateFormFoodPreview();
+            updateAllergenWarning();
+            renderFormMembersSelector();
+            updateFormSplitPreview();
+            document.getElementById('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function cancelEdit() {
+            resetItemForm();
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+        }
+
+        function resetItemForm() {
+            editingItemId = null;
+            currentCustomItemImage = '';
+            document.getElementById('itemNameInput').value = '';
+            document.getElementById('itemPriceInput').value = '';
+            document.getElementById('itemQtyInput').value = 1;
+            document.getElementById('itemFormTitle').textContent = 'เพิ่มเมนูอาหาร & เลือกคนกิน';
+            document.getElementById('saveItemBtnText').textContent = 'เพิ่มเมนู';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            selectedFormMemberIds = state.members.map(m => m.id);
+            updateFormFoodPreview();
+            updateAllergenWarning();
+        }
+
+        function removeItem(id) {
+            state.items = state.items.filter(i => i.id !== id);
+            if (editingItemId === id) resetItemForm();
+            saveState();
+            renderAll();
+            showToast('ลบเมนูแล้ว');
+        }
+
+        // ===========================
+        // 7. Receipt Scanner (OCR with Tesseract.js)
+        // ===========================
+        function openOcrModal() {
+            document.getElementById('ocrProgressBox').classList.add('hidden');
+            if (state.items.length === 0 && ocrExtractedItems.length === 0 && state.members.length > 0) {
+                renderOcrItemsList();
+            } else if (ocrExtractedItems.length > 0) {
+                document.getElementById('ocrResultsSection').classList.remove('hidden');
+                renderOcrItemsList();
+            }
+            const modal = document.getElementById('ocrModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeOcrModal() {
+            const modal = document.getElementById('ocrModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function normalizeOcrItem(raw) {
+            const defaultSharers = state.members.map(m => m.id);
+            const sharedBy = Array.isArray(raw.sharedBy)
+                ? raw.sharedBy.filter(id => state.members.some(m => m.id === id))
+                : [...defaultSharers];
+            return {
+                name: String(raw.name || ''),
+                price: raw.price === '' || raw.price === undefined ? '' : raw.price,
+                sharedBy
+            };
+        }
+
+        function addMemberFromOcrModal() {
+            const input = document.getElementById('ocrQuickMemberInput');
+            if (!input) return;
+            const name = input.value.trim();
+            if (!name) {
+                showToast('กรุณากรอกชื่อคนก่อนครับ');
+                input.focus();
+                return;
+            }
+            const newId = generateId('m');
+            state.members.push({ id: newId, name, isPaid: false, slipImage: '', allergies: [] });
+            selectedFormMemberIds.push(newId);
+            if (!state.settings.payerId) state.settings.payerId = newId;
+            ocrExtractedItems = ocrExtractedItems.map(it => ({
+                ...it,
+                sharedBy: [...(it.sharedBy || []), newId]
+            }));
+            input.value = '';
+            saveState();
+            renderMembers();
+            renderFormMembersSelector();
+            renderOcrItemsList();
+            showToast(`เพิ่ม "${name}" และเลือกในใบเสร็จแล้ว`);
+        }
+
+        async function handleReceiptOcr(inputEl) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file) return;
+            inputEl.value = '';
+
+            // Save compressed receipt photo onto current bill for later review or deletion
+            compressImageFile(file, 720, 0.72, (b64) => {
+                state.billPhoto = b64;
+                saveState();
+                renderBillPhotoControls();
+            });
+
+            const progressBox = document.getElementById('ocrProgressBox');
+            const progressBar = document.getElementById('ocrProgressBar');
+            const progressPct = document.getElementById('ocrProgressPct');
+            const statusText = document.getElementById('ocrStatusText');
+            progressBox.classList.remove('hidden');
+            progressBar.style.width = '5%';
+            progressPct.textContent = '5%';
+            statusText.textContent = 'กำลังเตรียมสแกนใบเสร็จ...';
+
+            try {
+                const result = await Tesseract.recognize(file, 'tha+eng', {
+                    logger: m => {
+                        if (m.status === 'recognizing text') {
+                            const pct = Math.round((m.progress || 0) * 100);
+                            progressBar.style.width = `${pct}%`;
+                            progressPct.textContent = `${pct}%`;
+                            statusText.textContent = 'กำลังอ่านข้อความจากใบเสร็จ...';
+                        }
+                    }
+                });
+                const lines = (result.data.text || '').split(/\r?\n/);
+                const parsed = [];
+                const skipKeywords = ['รวม', 'total', 'vat', 'service', 'เงินทอน', 'change', 'เงินสด', 'cash', 'tax', 'สุทธิ'];
+
+                lines.forEach(raw => {
+                    const line = raw.trim();
+                    if (line.length < 3) return;
+                    const lower = line.toLowerCase();
+                    if (skipKeywords.some(k => lower.includes(k))) return;
+                    const match = line.match(/^(.*?)\s+(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:฿|บ\.|บาท)?$/);
+                    if (match) {
+                        const name = match[1].replace(/[.:_]+$/, '').trim();
+                        const price = parseFloat(match[2].replace(',', '.'));
+                        if (name && price > 0 && price < 50000) {
+                            parsed.push(normalizeOcrItem({ name, price }));
+                        }
+                    }
+                });
+
+                ocrExtractedItems = parsed.length > 0 ? parsed : [normalizeOcrItem({ name: '', price: '' })];
+                document.getElementById('ocrResultsSection').classList.remove('hidden');
+                renderOcrItemsList();
+                statusText.textContent = `สแกนเสร็จสิ้น พบ ${parsed.length} รายการ`;
+                progressBar.style.width = '100%';
+                progressPct.textContent = '100%';
+            } catch (err) {
+                console.error('OCR error:', err);
+                statusText.textContent = 'อ่านใบเสร็จไม่สำเร็จ สามารถเพิ่มรายการเองด้านล่างได้เลย';
+                ocrExtractedItems = [normalizeOcrItem({ name: '', price: '' })];
+                document.getElementById('ocrResultsSection').classList.remove('hidden');
+                renderOcrItemsList();
+            }
+        }
+
+        function renderOcrItemsList() {
+            const container = document.getElementById('ocrItemsList');
+            if (!container) return;
+
+            container.innerHTML = ocrExtractedItems.map((raw, idx) => {
+                const it = normalizeOcrItem(raw);
+                ocrExtractedItems[idx] = it;
+
+                const priceNum = parseFloat(it.price) || 0;
+                const sharerCount = it.sharedBy.length;
+                const perPerson = sharerCount > 0 ? priceNum / sharerCount : 0;
+                const conflicts = getConflictingMembers(it.name, it.sharedBy);
+
+                const memberChipsHtml = state.members.length === 0
+                    ? `<span class="text-[11px] text-slate-400">ยังไม่มีสมาชิก — พิมพ์ชื่อด้านบนเพื่อเพิ่มคน</span>`
+                    : state.members.map(m => {
+                        const checked = it.sharedBy.includes(m.id);
+                        const detected = detectAllergensInMenu(it.name);
+                        const isAllergic = (m.allergies || []).some(aid => detected.some(d => d.id === aid));
+                        return `
+                            <button type="button" onclick="toggleOcrItemMember(${idx}, '${m.id}')"
+                                class="px-2.5 py-1 rounded-xl text-xs font-medium border transition flex items-center gap-1 ${
+                                    checked
+                                        ? (isAllergic ? 'bg-rose-600 border-rose-600 text-white' : 'bg-mint-600 border-mint-600 text-white')
+                                        : (isAllergic ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-slate-200 text-slate-600 hover:border-mint-300')
+                                }">
+                                <span>${checked ? '✓' : '+'}</span>
+                                <span>${escapeHtml(m.name)}</span>
+                                ${isAllergic ? '<span title="มีข้อจำกัดการกิน">⚠️</span>' : ''}
+                            </button>
+                        `;
+                    }).join('');
+
+                return `
+                    <div class="p-3 rounded-2xl border ${conflicts.length > 0 ? 'border-rose-200 bg-rose-50/50' : 'border-slate-200 bg-slate-50/70'} space-y-2">
+                        <div class="flex items-center gap-2">
+                            <input type="text" value="${escapeHtml(it.name)}" placeholder="ชื่อเมนู (เช่น ต้มยำกุ้ง)" 
+                                oninput="updateOcrItemName(${idx}, this.value)"
+                                class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                            <input type="number" value="${it.price}" placeholder="ราคา" step="0.01" min="0"
+                                oninput="updateOcrItemPrice(${idx}, this.value)"
+                                class="w-24 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-right font-semibold">
+                            <button type="button" onclick="removeOcrItemRow(${idx})" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="ลบแถว">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                            <span class="text-[11px] font-medium text-slate-600">
+                                คนกิน <strong class="text-mint-700">${sharerCount}</strong> คน • หารคนละ <strong class="text-mint-700">${formatMoney(perPerson)} ฿</strong>
+                            </span>
+                            <div class="flex flex-wrap gap-1">
+                                <button type="button" onclick="selectSafeMembersForOcrItem(${idx})" class="text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition">
+                                    🛡️ เฉพาะคนที่กินได้
+                                </button>
+                                <button type="button" onclick="selectAllMembersForOcrItem(${idx})" class="text-[11px] font-medium text-mint-700 bg-mint-50 hover:bg-mint-100 px-2 py-0.5 rounded-lg transition">
+                                    เลือกทั้งหมด
+                                </button>
+                                <button type="button" onclick="clearMembersForOcrItem(${idx})" class="text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg transition">
+                                    ล้าง
+                                </button>
+                            </div>
+                        </div>
+
+                        ${conflicts.length > 0 ? `
+                            <div class="text-[11px] text-rose-700 bg-rose-100/80 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                                ⚠️ แจ้งเตือน: ${conflicts.map(c => `<strong>${escapeHtml(c.member.name)}</strong> (${c.matched.map(x => `${x.emoji} ${x.label}`).join(', ')})`).join(' • ')}
+                            </div>
+                        ` : ''}
+
+                        <div class="flex flex-wrap gap-1.5 pt-0.5">
+                            ${memberChipsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            renderOcrPerPersonSummary();
+            lucide.createIcons();
+        }
+
+        function renderOcrPerPersonSummary() {
+            const summaryEl = document.getElementById('ocrPerPersonSummary');
+            const subtotalEl = document.getElementById('ocrReceiptSubtotal');
+            if (!summaryEl || !subtotalEl) return;
+
+            let receiptSubtotal = 0;
+            const perPersonMap = {};
+            state.members.forEach(m => {
+                perPersonMap[m.id] = { name: m.name, total: 0, items: [] };
+            });
+
+            ocrExtractedItems.forEach(it => {
+                const price = parseFloat(it.price) || 0;
+                const label = (it.name || '').trim() || 'รายการไม่ระบุชื่อ';
+                const sharers = (it.sharedBy || []).filter(id => perPersonMap[id]);
+                if (price > 0) receiptSubtotal += price;
+                if (price > 0 && sharers.length > 0) {
+                    const share = price / sharers.length;
+                    sharers.forEach(id => {
+                        perPersonMap[id].total += share;
+                        perPersonMap[id].items.push(`${label} (${formatMoney(share)}฿)`);
+                    });
+                }
+            });
+
+            subtotalEl.textContent = `รวม ${formatMoney(receiptSubtotal)} ฿`;
+
+            if (state.members.length === 0) {
+                summaryEl.innerHTML = `<div class="text-xs text-slate-400">เพิ่มสมาชิกเพื่อดูยอดหารรายคนจากใบเสร็จ</div>`;
+                return;
+            }
+
+            summaryEl.innerHTML = Object.values(perPersonMap).map(person => `
+                <div class="flex items-start justify-between gap-2 bg-white/90 rounded-xl px-3 py-2 border border-mint-100">
+                    <div class="min-w-0">
+                        <div class="font-semibold text-slate-800">${escapeHtml(person.name)}</div>
+                        <div class="text-[11px] text-slate-500 truncate">${person.items.length > 0 ? escapeHtml(person.items.join(', ')) : 'ไม่ได้เลือกเมนูในใบเสร็จ'}</div>
+                    </div>
+                    <div class="font-bold text-mint-700 shrink-0">${formatMoney(person.total)} ฿</div>
+                </div>
+            `).join('');
+        }
+
+        function toggleOcrItemMember(itemIdx, memberId) {
+            const item = ocrExtractedItems[itemIdx];
+            if (!item) return;
+            const list = item.sharedBy || [];
+            item.sharedBy = list.includes(memberId)
+                ? list.filter(id => id !== memberId)
+                : [...list, memberId];
+            renderOcrItemsList();
+        }
+
+        function selectSafeMembersForOcrItem(itemIdx) {
+            const item = ocrExtractedItems[itemIdx];
+            if (!item) return;
+            const detected = detectAllergensInMenu(item.name || '');
+            item.sharedBy = state.members
+                .filter(m => !Array.isArray(m.allergies) || !detected.some(d => m.allergies.includes(d.id)))
+                .map(m => m.id);
+            renderOcrItemsList();
+            showToast('เลือกเฉพาะคนที่กินเมนูนี้ได้แล้ว');
+        }
+
+        function selectAllMembersForOcrItem(itemIdx) {
+            const item = ocrExtractedItems[itemIdx];
+            if (!item) return;
+            item.sharedBy = state.members.map(m => m.id);
+            renderOcrItemsList();
+        }
+
+        function clearMembersForOcrItem(itemIdx) {
+            const item = ocrExtractedItems[itemIdx];
+            if (!item) return;
+            item.sharedBy = [];
+            renderOcrItemsList();
+        }
+
+        function selectAllOcrItemsMembers() {
+            const allIds = state.members.map(m => m.id);
+            ocrExtractedItems = ocrExtractedItems.map(it => ({ ...it, sharedBy: [...allIds] }));
+            renderOcrItemsList();
+            showToast('เลือกทุกคนในทุกรายการใบเสร็จแล้ว');
+        }
+
+        function addEmptyOcrRow() {
+            ocrExtractedItems.push(normalizeOcrItem({ name: '', price: '' }));
+            renderOcrItemsList();
+        }
+
+        function updateOcrItemName(index, value) {
+            if (!ocrExtractedItems[index]) return;
+            ocrExtractedItems[index].name = value;
+            renderOcrItemsList();
+        }
+
+        function updateOcrItemPrice(index, value) {
+            if (!ocrExtractedItems[index]) return;
+            ocrExtractedItems[index].price = value;
+            renderOcrItemsList();
+        }
+
+        function removeOcrItemRow(index) {
+            ocrExtractedItems.splice(index, 1);
+            renderOcrItemsList();
+        }
+
+        function importOcrItemsToBill() {
+            const validItems = ocrExtractedItems
+                .map(it => ({
+                    name: String(it.name || '').trim(),
+                    price: parseFloat(it.price) || 0,
+                    sharedBy: Array.isArray(it.sharedBy)
+                        ? it.sharedBy.filter(id => state.members.some(m => m.id === id))
+                        : []
+                }))
+                .filter(it => it.name && it.price > 0);
+
+            if (validItems.length === 0) {
+                showToast('กรุณากรอกชื่อเมนูและราคาอย่างน้อย 1 รายการ');
+                return;
+            }
+
+            const fallbackSharers = state.members.map(m => m.id);
+            validItems.forEach(it => {
+                state.items.push({
+                    id: generateId('i'),
+                    name: it.name,
+                    price: it.price,
+                    qty: 1,
+                    sharedBy: it.sharedBy.length > 0 ? [...it.sharedBy] : [...fallbackSharers],
+                    customImage: ''
+                });
+            });
+
+            ocrExtractedItems = [];
+            document.getElementById('ocrResultsSection').classList.add('hidden');
+            closeOcrModal();
+            saveState();
+            renderAll();
+            showToast(`นำเข้า ${validItems.length} เมนูพร้อมคนหารลงบิลแล้ว`);
+        }
+
+        function openBillPhotoModal() {
+            if (!state.billPhoto) {
+                showToast('ยังไม่มีรูปบิลแนบไว้ในบิลนี้');
+                return;
+            }
+            document.getElementById('billPhotoSubtitle').textContent = `บิล: ${state.name || 'หารค่าข้าว'} • ${formatThaiDate(state.createdAt)}`;
+            document.getElementById('billPhotoModalImage').src = state.billPhoto;
+            const modal = document.getElementById('billPhotoModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeBillPhotoModal() {
+            const modal = document.getElementById('billPhotoModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function clearBillPhoto() {
+            if (!state.billPhoto) {
+                showToast('ไม่มีรูปบิลให้ล้าง');
+                return;
+            }
+            state.billPhoto = '';
+            saveState();
+            renderBillPhotoControls();
+            showToast('ล้างรูปบิลที่ไม่ใช้แล้วเรียบร้อย');
+        }
+
+        function clearItemCustomPhoto(itemId) {
+            const item = state.items.find(i => i.id === itemId);
+            if (!item || !item.customImage) return;
+            item.customImage = '';
+            saveState();
+            renderItemsList();
+            lucide.createIcons();
+            showToast('ล้างรูปเมนูแล้ว (กลับไปใช้รูปอัตโนมัติ)');
+        }
+
+        function renderBillPhotoControls() {
+            const actions = document.getElementById('billPhotoActions');
+            if (!actions) return;
+            if (state.billPhoto) {
+                actions.classList.remove('hidden');
+                actions.classList.add('flex');
+            } else {
+                actions.classList.add('hidden');
+                actions.classList.remove('flex');
+            }
+        }
+
+        // ===========================
+        // 8. Payment Settings & Methods (PromptPay / Bank / TrueMoney)
+        // ===========================
+        function openPaymentSettingsModal() {
+            document.getElementById('settingPromptPay').value = state.settings.promptpayId || '';
+            document.getElementById('settingBankName').value = state.settings.bankName || '';
+            document.getElementById('settingBankAccount').value = state.settings.bankAccount || '';
+            document.getElementById('settingBankAccountName').value = state.settings.bankAccountName || '';
+            document.getElementById('settingTrueMoney').value = state.settings.truemoneyId || '';
+            const modal = document.getElementById('paymentSettingsModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePaymentSettingsModal() {
+            const modal = document.getElementById('paymentSettingsModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function savePaymentSettings() {
+            state.settings.promptpayId = document.getElementById('settingPromptPay').value.trim();
+            state.settings.bankName = document.getElementById('settingBankName').value;
+            state.settings.bankAccount = document.getElementById('settingBankAccount').value.trim();
+            state.settings.bankAccountName = document.getElementById('settingBankAccountName').value.trim();
+            state.settings.truemoneyId = document.getElementById('settingTrueMoney').value.trim();
+            saveState();
+            closePaymentSettingsModal();
+            showToast('บันทึกช่องทางการจ่ายเงินแล้ว');
+        }
+
+        function crc16(str) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < str.length; i++) {
+                crc ^= str.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+                }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function formatTag(id, value) { return id + String(value.length).padStart(2, '0') + value; }
+
+        function generatePromptPayPayload(target, amount) {
+            const sanitized = String(target || '').replace(/[^0-9]/g, '');
+            let targetTag = '';
+            if (sanitized.length === 13) targetTag = formatTag('02', sanitized);
+            else if (sanitized.length === 10 && sanitized.startsWith('0')) targetTag = formatTag('01', '0066' + sanitized.slice(1));
+            else if (sanitized.length === 15) targetTag = formatTag('03', sanitized);
+            else return null;
+
+            const merchantInfo = formatTag('00', 'A000000677010111') + targetTag;
+            let payload = formatTag('00', '01') + formatTag('01', amount > 0 ? '12' : '11') + formatTag('29', merchantInfo) + formatTag('58', 'TH') + formatTag('53', '764');
+            if (amount > 0) payload += formatTag('54', Number(amount).toFixed(2));
+            payload += '6304';
+            return payload + crc16(payload);
+        }
+
+        function switchPaymentTab(tab) {
+            ['promptpay', 'bank', 'truemoney'].forEach(t => {
+                const btn = document.getElementById('payTab' + t.charAt(0).toUpperCase() + t.slice(1));
+                const panel = document.getElementById('payPanel' + t.charAt(0).toUpperCase() + t.slice(1));
+                if (t === tab) {
+                    btn.className = 'py-2 rounded-xl bg-white text-slate-800 shadow-xs transition';
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.className = 'py-2 rounded-xl text-slate-500 hover:text-slate-800 transition';
+                    panel.classList.add('hidden');
+                }
+            });
+        }
+
+        function openQrModal(memberId, amount) {
+            const member = state.members.find(m => m.id === memberId);
+            const payer = state.members.find(m => m.id === state.settings.payerId);
+            currentQrAmount = amount;
+
+            document.getElementById('qrModalTitle').textContent = member ? `จ่ายเงิน: ${member.name}` : 'สแกนเพื่อจ่ายเงิน';
+            document.getElementById('qrModalSubtitle').textContent = payer ? `โอนให้เจ้ามือ: ${payer.name}` : 'โอนให้เจ้ามือ';
+            document.getElementById('qrModalAmount').textContent = `${formatMoney(amount)} ฿`;
+
+            // PromptPay
+            const container = document.getElementById('qrcodeContainer');
+            container.innerHTML = '';
+            const payload = generatePromptPayPayload(state.settings.promptpayId, amount);
+            if (!payload) {
+                container.innerHTML = `<div class="text-xs text-slate-400 px-3 py-8 text-center">ยังไม่ได้ตั้งค่าเบอร์พร้อมเพย์<br>กด "แก้ไข" ด้านล่างเพื่อเพิ่มได้เลย</div>`;
+                document.getElementById('qrPromptpayHint').textContent = '';
+            } else {
+                new QRCode(container, { text: payload, width: 184, height: 184, correctLevel: QRCode.CorrectLevel.M });
+                document.getElementById('qrPromptpayHint').textContent = `พร้อมเพย์: ${state.settings.promptpayId}`;
+            }
+
+            // Bank
+            const bankDiv = document.getElementById('bankDetailContent');
+            if (state.settings.bankAccount) {
+                bankDiv.innerHTML = `
+                    <div class="text-xs text-slate-500">ธนาคาร</div>
+                    <div class="font-semibold text-slate-800 text-sm">${escapeHtml(state.settings.bankName || '-')}</div>
+                    <div class="text-xs text-slate-500 pt-1">ชื่อบัญชี</div>
+                    <div class="font-medium text-slate-800 text-sm">${escapeHtml(state.settings.bankAccountName || '-')}</div>
+                    <div class="text-xs text-slate-500 pt-1">เลขที่บัญชี</div>
+                    <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <span class="font-bold text-slate-900 tracking-wide">${escapeHtml(state.settings.bankAccount)}</span>
+                        <button onclick="copyText('${escapeHtml(state.settings.bankAccount)}', 'คัดลอกเลขบัญชีแล้ว!')" class="text-xs px-2.5 py-1 rounded-lg bg-mint-600 text-white font-medium">คัดลอก</button>
+                    </div>`;
+            } else {
+                bankDiv.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">ยังไม่ได้ตั้งค่าบัญชีธนาคาร</div>`;
+            }
+
+            // TrueMoney
+            const tmDiv = document.getElementById('truemoneyDetailContent');
+            if (state.settings.truemoneyId) {
+                tmDiv.innerHTML = `
+                    <div class="text-xs text-orange-700 font-medium">เบอร์ TrueMoney Wallet</div>
+                    <div class="flex items-center justify-between gap-2 bg-white border border-orange-200 rounded-xl px-3 py-2">
+                        <span class="font-bold text-slate-900 tracking-wide">${escapeHtml(state.settings.truemoneyId)}</span>
+                        <button onclick="copyText('${escapeHtml(state.settings.truemoneyId)}', 'คัดลอกเบอร์ TrueMoney แล้ว!')" class="text-xs px-2.5 py-1 rounded-lg bg-orange-500 text-white font-medium">คัดลอก</button>
+                    </div>`;
+            } else {
+                tmDiv.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">ยังไม่ได้ตั้งค่าเบอร์ TrueMoney Wallet</div>`;
+            }
+
+            switchPaymentTab('promptpay');
+            const modal = document.getElementById('qrModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeQrModal() {
+            const modal = document.getElementById('qrModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ===========================
+        // 9. Settings, Calculation & LINE
+        // ===========================
+        function updateSettings() {
+            state.settings.serviceCharge = document.getElementById('toggleSC').checked;
+            state.settings.vat = document.getElementById('toggleVAT').checked;
+            state.settings.discountValue = parseFloat(document.getElementById('discountValue').value) || 0;
+            state.settings.discountType = document.getElementById('discountType').value;
+            state.settings.payerId = document.getElementById('payerSelect').value;
+            saveState();
+            renderAll();
+        }
+
+        function calculateBill() {
+            const memberMap = {};
+            state.members.forEach(m => {
+                memberMap[m.id] = { member: m, items: [], skippedItems: [], foodTotal: 0, discountShare: 0, scShare: 0, vatShare: 0, netTotal: 0 };
+            });
+
+            let subtotal = 0;
+            state.items.forEach(item => {
+                const lineTotal = item.price * item.qty;
+                subtotal += lineTotal;
+                const displayName = item.qty > 1 ? `${item.name} x${item.qty}` : item.name;
+                const validSharers = (item.sharedBy || []).filter(id => memberMap[id]);
+                const share = validSharers.length > 0 ? lineTotal / validSharers.length : 0;
+
+                state.members.forEach(m => {
+                    if (validSharers.includes(m.id)) {
+                        memberMap[m.id].foodTotal += share;
+                        memberMap[m.id].items.push({ name: displayName, myShare: share, shareCount: validSharers.length });
+                    } else {
+                        memberMap[m.id].skippedItems.push(displayName);
+                    }
+                });
+            });
+
+            let discountAmount = 0;
+            if (state.settings.discountValue > 0 && subtotal > 0) {
+                discountAmount = state.settings.discountType === 'percent'
+                    ? subtotal * (Math.min(100, state.settings.discountValue) / 100)
+                    : Math.min(subtotal, state.settings.discountValue);
+            }
+
+            const afterDiscount = Math.max(0, subtotal - discountAmount);
+            const scAmount = state.settings.serviceCharge ? afterDiscount * 0.10 : 0;
+            const vatAmount = state.settings.vat ? (afterDiscount + scAmount) * 0.07 : 0;
+            const grandTotal = afterDiscount + scAmount + vatAmount;
+
+            const memberDetails = state.members.map(m => {
+                const d = memberMap[m.id];
+                const ratio = subtotal > 0 ? d.foodTotal / subtotal : 0;
+                d.discountShare = discountAmount * ratio;
+                d.scShare = scAmount * ratio;
+                d.vatShare = vatAmount * ratio;
+                d.netTotal = Math.max(0, d.foodTotal - d.discountShare + d.scShare + d.vatShare);
+                return d;
+            });
+
+            return { subtotal, discountAmount, scAmount, vatAmount, grandTotal, memberDetails };
+        }
+
+        function copySummaryToLine() {
+            const calc = calculateBill();
+            if (state.members.length === 0) { showToast('ยังไม่มีข้อมูลให้คัดลอก'); return; }
+            const payer = state.members.find(m => m.id === state.settings.payerId);
+
+            let text = `🧾 สรุปยอด: ${state.name || 'หารค่าข้าว (SplitBill)'}\n`;
+            text += `สมาชิก: ${state.members.length} คน | รวมสุทธิ: ${formatMoney(calc.grandTotal)} ฿\n`;
+            if (payer) text += `👑 คนจ่ายก่อน: ${payer.name}\n`;
+            if (state.settings.promptpayId) text += `📲 พร้อมเพย์: ${state.settings.promptpayId}\n`;
+            if (state.settings.bankAccount) text += `🏦 ${state.settings.bankName || 'ธนาคาร'}: ${state.settings.bankAccount}\n`;
+            if (state.settings.truemoneyId) text += `🧡 TrueMoney: ${state.settings.truemoneyId}\n`;
+            text += `--------------------------\n`;
+
+            calc.memberDetails.forEach(d => {
+                const isPayer = payer && d.member.id === payer.id;
+                const status = isPayer ? '👑 คนจ่ายก่อน' : (d.member.isPaid ? `✅ จ่ายแล้ว${d.member.slipImage ? ' [มีสลิป]' : ''}` : '⏳ ยังไม่จ่าย');
+                text += `• ${d.member.name}: ${formatMoney(d.netTotal)} ฿ — ${status}\n`;
+                if (d.skippedItems.length > 0) text += `  (ไม่ได้กิน: ${d.skippedItems.join(', ')})\n`;
+            });
+
+            copyText(text, 'คัดลอกสรุปยอดส่ง LINE แล้ว!');
+        }
+
+        // ===========================
+        // 10. Render Functions
+        // ===========================
+        function renderAll() {
+            document.getElementById('currentBillTitle').textContent = state.name || 'หารค่าข้าว SplitBill';
+            document.getElementById('currentBillDate').textContent = formatThaiDate(state.createdAt);
+            renderBillPhotoControls();
+            renderMembers();
+            renderFormMembersSelector();
+            updateAllergenWarning();
+            updateFormSplitPreview();
+            renderItemsList();
+            renderSettingsControls();
+            renderSummary();
+            lucide.createIcons();
+        }
+
+        function renderMembers() {
+            document.getElementById('memberCount').textContent = state.members.length;
+            const container = document.getElementById('membersList');
+            const payerSelect = document.getElementById('payerSelect');
+
+            if (state.members.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 py-1">ยังไม่มีสมาชิก พิมพ์ชื่อเพื่อนด้านบนแล้วกด "เพิ่ม" ได้เลย</p>`;
+            } else {
+                container.innerHTML = state.members.map(m => {
+                    const isPayer = state.settings.payerId === m.id;
+                    const allergies = (m.allergies || []).map(aid => ALLERGY_OPTIONS.find(o => o.id === aid)).filter(Boolean);
+                    return `
+                        <div class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-2xl text-sm font-medium border transition ${isPayer ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+                            ${isPayer ? `<i data-lucide="crown" class="w-3.5 h-3.5 text-amber-500"></i>` : ''}
+                            <span>${escapeHtml(m.name)}</span>
+                            ${allergies.map(a => `<span class="text-xs" title="${a.label}">${a.emoji}</span>`).join('')}
+                            <button onclick="openAllergyModal('${m.id}')" class="w-6 h-6 rounded-xl hover:bg-amber-100 text-amber-600 flex items-center justify-center transition" title="ตั้งค่าสิ่งที่แพ้ / ไม่กิน">
+                                <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="removeMember('${m.id}')" class="w-6 h-6 rounded-xl hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center text-slate-400 transition" title="ลบ">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            payerSelect.innerHTML = `<option value="">-- ยังไม่ได้เลือก --</option>` +
+                state.members.map(m => `<option value="${m.id}" ${state.settings.payerId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('');
+        }
+
+        function renderFormMembersSelector() {
+            const container = document.getElementById('formMembersSelector');
+            if (state.members.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400">เพิ่มสมาชิกในขั้นที่ 1 ก่อนนะครับ</p>`;
+                return;
+            }
+            const name = document.getElementById('itemNameInput')?.value || '';
+            const detected = detectAllergensInMenu(name);
+
+            container.innerHTML = state.members.map(m => {
+                const active = selectedFormMemberIds.includes(m.id);
+                const conflict = (m.allergies || []).some(aid => detected.some(d => d.id === aid));
+                return `
+                    <button type="button" onclick="toggleFormMember('${m.id}')" 
+                        class="px-3.5 py-2 rounded-2xl text-sm font-medium border transition active:scale-95 flex items-center gap-1.5 ${
+                            active
+                                ? (conflict ? 'bg-rose-600 border-rose-600 text-white shadow-sm' : 'bg-mint-600 border-mint-600 text-white shadow-sm')
+                                : (conflict ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-slate-200 text-slate-600 hover:border-mint-300')
+                        }">
+                        <i data-lucide="${conflict ? 'alert-triangle' : (active ? 'check-circle-2' : 'circle')}" class="w-4 h-4"></i>
+                        <span>${escapeHtml(m.name)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderItemsList() {
+            const container = document.getElementById('itemsList');
+            document.getElementById('itemCount').textContent = state.items.length;
+            const subtotal = state.items.reduce((sum, it) => sum + (it.price * it.qty), 0);
+            document.getElementById('listSubtotalDisplay').textContent = formatMoney(subtotal);
+
+            if (state.items.length === 0) {
+                container.innerHTML = `<div class="text-center py-8 px-4 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-xs">ยังไม่มีรายการอาหาร กรอกเมนูด้านบนหรือกด "สแกนใบเสร็จ"</div>`;
+                return;
+            }
+
+            container.innerHTML = state.items.map(item => {
+                const total = item.price * item.qty;
+                const sharedMembers = (item.sharedBy || []).map(id => state.members.find(m => m.id === id)).filter(Boolean);
+                const perPerson = sharedMembers.length > 0 ? total / sharedMembers.length : 0;
+                const conflicts = getConflictingMembers(item.name, item.sharedBy || []);
+
+                return `
+                    <div class="p-3 rounded-2xl border ${conflicts.length > 0 ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100 bg-slate-50/70'} transition flex items-start justify-between gap-3">
+                        ${renderFoodThumbnailHtml(item.name, item.customImage, 'w-12 h-12 text-2xl')}
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-semibold text-slate-800 text-sm">${escapeHtml(item.name)}</span>
+                                ${item.qty > 1 ? `<span class="text-[11px] px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-700 font-medium">x${item.qty}</span>` : ''}
+                                ${conflicts.length > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">⚠️ มีคนแพ้ถูกเลือก</span>` : ''}
+                            </div>
+                            <div class="text-xs text-slate-500 mt-0.5">
+                                <span class="font-medium text-mint-700">กิน ${sharedMembers.length} คน</span> • ${sharedMembers.map(m => escapeHtml(m.name)).join(', ') || 'ยังไม่เลือกคนกิน'}
+                            </div>
+                            <div class="text-xs text-slate-600 mt-0.5">
+                                หารคนละ <strong class="text-mint-700">${formatMoney(perPerson)} ฿</strong>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0 flex flex-col items-end gap-1">
+                            <div class="font-bold text-slate-800 text-sm">${formatMoney(total)} ฿</div>
+                            <div class="flex items-center gap-1">
+                                ${item.customImage ? `
+                                    <button onclick="clearItemCustomPhoto('${item.id}')" class="p-1.5 rounded-lg text-amber-500 hover:text-rose-600 hover:bg-rose-50 transition" title="ล้างรูปเมนูที่อัปโหลดเอง">
+                                        <i data-lucide="image-off" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                ` : ''}
+                                <button onclick="editItem('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-mint-600 hover:bg-mint-50 transition" title="แก้ไข">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="removeItem('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="ลบ">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSettingsControls() {
+            const calc = calculateBill();
+            document.getElementById('toggleSC').checked = state.settings.serviceCharge;
+            document.getElementById('toggleVAT').checked = state.settings.vat;
+            document.getElementById('discountValue').value = state.settings.discountValue || '';
+            document.getElementById('discountType').value = state.settings.discountType || 'baht';
+            document.getElementById('scAmountDisplay').textContent = `+${formatMoney(calc.scAmount)} ฿`;
+            document.getElementById('vatAmountDisplay').textContent = `+${formatMoney(calc.vatAmount)} ฿`;
+            document.getElementById('discountAmountDisplay').textContent = `-${formatMoney(calc.discountAmount)} ฿`;
+
+            const activeExtras = [];
+            if (state.settings.serviceCharge) activeExtras.push('SC 10%');
+            if (state.settings.vat) activeExtras.push('VAT 7%');
+            if (calc.discountAmount > 0) activeExtras.push(`ลด ${formatMoney(calc.discountAmount)} ฿`);
+            document.getElementById('extrasSummaryHint').textContent = activeExtras.length > 0 ? activeExtras.join(' • ') : 'แตะเพื่อเปิด/ปิดค่าบริการและส่วนลด';
+        }
+
+        function renderSummary() {
+            const calc = calculateBill();
+            document.getElementById('summarySubtotal').textContent = formatMoney(calc.subtotal);
+            document.getElementById('summaryGrandTotal').textContent = `${formatMoney(calc.grandTotal)} ฿`;
+            const avg = state.members.length > 0 ? calc.grandTotal / state.members.length : 0;
+            document.getElementById('summaryPerPersonAvg').textContent = `เฉลี่ย ${formatMoney(avg)} ฿/คน`;
+
+            const payer = state.members.find(m => m.id === state.settings.payerId);
+            let collectedAmount = 0, outstandingAmount = 0, paidCount = 0, unpaidCount = 0;
+
+            calc.memberDetails.forEach(d => {
+                const isPayer = payer && d.member.id === payer.id;
+                if (d.member.isPaid || isPayer) { collectedAmount += d.netTotal; paidCount++; }
+                else { outstandingAmount += d.netTotal; unpaidCount++; }
+            });
+
+            document.getElementById('collectedAmountDisplay').textContent = `${formatMoney(collectedAmount)} ฿`;
+            document.getElementById('outstandingAmountDisplay').textContent = `${formatMoney(outstandingAmount)} ฿`;
+            document.getElementById('paidCountDisplay').textContent = paidCount;
+            document.getElementById('unpaidCountDisplay').textContent = unpaidCount;
+
+            const pct = calc.grandTotal > 0 ? Math.min(100, Math.round((collectedAmount / calc.grandTotal) * 100)) : 0;
+            document.getElementById('collectionProgressBar').style.width = `${pct}%`;
+            document.getElementById('collectionPercent').textContent = `${pct}%`;
+            document.getElementById('collectionPeopleHint').textContent = `${paidCount}/${state.members.length} คน`;
+
+            const summaryList = document.getElementById('summaryList');
+            if (state.members.length === 0) {
+                summaryList.innerHTML = `<p class="text-sm text-center text-slate-400 py-6">เพิ่มสมาชิกในขั้นที่ 1 เพื่อดูสรุปยอด</p>`;
+                return;
+            }
+
+            summaryList.innerHTML = calc.memberDetails.map(d => {
+                const isPayer = payer && d.member.id === payer.id;
+                const isPaid = Boolean(d.member.isPaid || isPayer);
+                const hasSlip = Boolean(d.member.slipImage);
+                return `
+                    <div class="rounded-2xl border ${isPaid ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'} p-3.5 transition">
+                        <div class="flex items-start justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-full shrink-0 ${isPayer ? 'bg-amber-100 text-amber-700' : (isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-mint-100 text-mint-700')} flex items-center justify-center font-bold text-sm">
+                                    ${escapeHtml(d.member.name.charAt(0))}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="font-semibold text-slate-800 text-sm">${escapeHtml(d.member.name)}</span>
+                                        ${isPayer
+                                            ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">คนจ่ายก่อน</span>`
+                                            : (isPaid
+                                                ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">จ่ายแล้ว</span>`
+                                                : `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 font-medium">ยังไม่จ่าย</span>`
+                                            )
+                                        }
+                                    </div>
+                                    <div class="text-[11px] text-slate-500">กิน ${d.items.length} • ไม่ได้กิน ${d.skippedItems.length}</div>
+                                </div>
+                            </div>
+                            <div class="font-bold ${isPaid ? 'text-emerald-700' : 'text-mint-700'} text-lg leading-tight shrink-0">${formatMoney(d.netTotal)} ฿</div>
+                        </div>
+
+                        ${!isPayer ? `
+                            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                                <button onclick="openQrModal('${d.member.id}', ${d.netTotal.toFixed(2)})" class="flex-1 min-w-[96px] py-1.5 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium flex items-center justify-center gap-1 transition">
+                                    <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                                    <span>จ่ายเงิน / QR</span>
+                                </button>
+                                <label class="flex-1 min-w-[84px] py-1.5 px-2.5 rounded-xl bg-mint-50 hover:bg-mint-100 text-mint-700 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition">
+                                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                    <span>${hasSlip ? 'เปลี่ยนสลิป' : 'แนบสลิป'}</span>
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleSlipUpload('${d.member.id}', this)">
+                                </label>
+                                <button onclick="togglePaidStatus('${d.member.id}')" class="py-1.5 px-2.5 rounded-xl ${isPaid ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'} text-xs font-medium transition">
+                                    ${isPaid ? 'ยังไม่จ่าย' : 'จ่ายแล้ว'}
+                                </button>
+                            </div>
+                            ${hasSlip ? `
+                                <div class="mt-2 flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200">
+                                    <button onclick="openSlipModal('${d.member.id}', ${d.netTotal.toFixed(2)})" class="flex items-center gap-2 text-xs text-blue-600 font-medium">
+                                        <img src="${d.member.slipImage}" alt="สลิป" class="w-8 h-8 rounded-lg object-cover border border-slate-200">
+                                        <span>ดูรูปสลิปขนาดใหญ่</span>
+                                    </button>
+                                    <button onclick="removeSlip('${d.member.id}')" class="text-[11px] text-rose-500 px-2 py-1 rounded-lg hover:bg-rose-50 transition">ลบสลิป</button>
+                                </div>
+                            ` : ''}
+                        ` : ''}
+
+                        <details class="mt-2">
+                            <summary class="text-[11px] text-slate-500 hover:text-mint-700 cursor-pointer inline-flex items-center gap-1 select-none">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                <span>ดูเมนูที่กิน / ไม่ได้กิน</span>
+                            </summary>
+                            <div class="mt-2 pt-2 border-t border-slate-100 text-xs space-y-1 text-slate-600">
+                                ${d.items.length === 0 ? `<div class="text-slate-400">ไม่ได้หารเมนูใด</div>` : d.items.map(it => `
+                                    <div class="flex justify-between">
+                                        <span>✅ ${escapeHtml(it.name)} ${it.shareCount > 1 ? `<span class="text-slate-400">(หาร ${it.shareCount})</span>` : ''}</span>
+                                        <span class="font-medium">${formatMoney(it.myShare)} ฿</span>
+                                    </div>
+                                `).join('')}
+                                ${d.skippedItems.length > 0 ? `<div class="pt-1 text-[11px] text-slate-400">🚫 ไม่ได้กิน: ${d.skippedItems.map(escapeHtml).join(', ')}</div>` : ''}
+                                ${calc.discountAmount > 0 ? `<div class="flex justify-between text-rose-500 pt-1"><span>ส่วนลด</span><span>-${formatMoney(d.discountShare)} ฿</span></div>` : ''}
+                                ${calc.scAmount > 0 ? `<div class="flex justify-between text-slate-500"><span>SC 10%</span><span>+${formatMoney(d.scShare)} ฿</span></div>` : ''}
+                                ${calc.vatAmount > 0 ? `<div class="flex justify-between text-slate-500"><span>VAT 7%</span><span>+${formatMoney(d.vatShare)} ฿</span></div>` : ''}
+                            </div>
+                        </details>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // Expose functions globally for inline HTML handlers
+        Object.assign(window, {
+            openBillsDrawer, closeBillsDrawer, openNewBillModal, openRenameBillModal, closeBillNameModal,
+            submitBillNameModal, deleteBillById, switchToBill, shareBillLink,
+            openAllergyModal, closeAllergyModal, toggleMemberAllergy,
+            addMember, removeMember, togglePaidStatus, handleSlipUpload, removeSlip, openSlipModal, closeSlipModal,
+            onItemNameInput, handleItemImageUpload, clearCustomItemImage,
+            toggleFormMember, selectOnlySafeMembers, selectAllFormMembers, clearAllFormMembers,
+            updateFormSplitPreview, saveItem, editItem, cancelEdit, removeItem,
+            openOcrModal, closeOcrModal, handleReceiptOcr, addEmptyOcrRow, importOcrItemsToBill, renderOcrItemsList,
+            updateOcrItemName, updateOcrItemPrice, removeOcrItemRow,
+            addMemberFromOcrModal, toggleOcrItemMember, selectSafeMembersForOcrItem,
+            selectAllMembersForOcrItem, clearMembersForOcrItem, selectAllOcrItemsMembers,
+            openBillPhotoModal, closeBillPhotoModal, clearBillPhoto, clearItemCustomPhoto,
+            openPaymentSettingsModal, closePaymentSettingsModal, savePaymentSettings,
+            openQrModal, closeQrModal, switchPaymentTab,
+            updateSettings, copySummaryToLine, copyText
+        });
+
+        // Boot App
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initFirebase();
+            const params = new URLSearchParams(window.location.search);
+            const urlBillId = params.get('billId') || 'bill_default';
+            subscribeToAllBills();
+            subscribeToBill(urlBillId);
+        });
+    </script>
+</body>
+</html>
